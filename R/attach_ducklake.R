@@ -80,8 +80,11 @@
 #'   `snapshot_version`.
 #' @param ducklake_version Optional DuckLake catalog format version,
 #'   `"1.0"` or `"1.1"` (DuckLake's `DUCKLAKE_VERSION` option). When `NULL`,
-#'   the default, a new lake is created in the newest format, 1.1 with
-#'   duckdb 2.0, and an existing lake opens in the format it has. Pass
+#'   the default, an existing lake opens in the format it has, and a new
+#'   lake whose catalog is a local DuckDB or SQLite file is created in
+#'   format 1.1, the newest this version of the package supports. A new
+#'   lake on a PostgreSQL, MySQL, or Quack catalog gets the format DuckLake
+#'   picks, see Details. Pass
 #'   `"1.0"` to create a lake that duckdb 1.5 clients can still open, for a
 #'   team on a SQLite or PostgreSQL catalog that is not upgrading together;
 #'   a DuckDB-file catalog gives no such compatibility, see Details. A 1.0
@@ -93,7 +96,9 @@
 #'   the 1.0 format to 1.1 when the lake is attached (the
 #'   `AUTOMATIC_MIGRATION` option). A lake created with duckdb 1.5 is a 1.0
 #'   catalog, which duckdb 2.0 reads and writes as it is; the 1.1 features
-#'   need the migration. The migration is permanent (DuckLake refuses
+#'   need the migration. It goes to 1.1 unless `ducklake_version` names
+#'   another format, even when the DuckLake extension knows a newer one.
+#'   The migration is permanent (DuckLake refuses
 #'   to downgrade a catalog), and after it no duckdb 1.5 client can open
 #'   the lake, whatever the catalog backend. So move every client of the
 #'   lake to duckdb 2.0 first, take a backup with [backup_ducklake()], and
@@ -148,7 +153,15 @@
 #' detached again, and the call stops with an error that names the format.
 #' With duckdb 2.0 that does not happen, because its DuckLake extension
 #' opens only 1.0 and 1.1 catalogs; it can with a later extension that
-#' creates catalogs in a newer format by default.
+#' creates catalogs in a newer format by default. For the same reason the
+#' package names format 1.1 in the `ATTACH` when `ducklake_version` is
+#' `NULL` and the call either creates a local catalog file or runs with
+#' `automatic_migration = TRUE`. DuckLake would otherwise create the
+#' catalog in, or migrate it to, the newest format its extension knows, and
+#' a migration cannot be undone. The package cannot tell before attaching
+#' whether a lake on a PostgreSQL, MySQL, or Quack catalog exists, so a new
+#' lake there gets DuckLake's own default; pass `ducklake_version = "1.1"`
+#' when creating one.
 #'
 #' **Upgrading duckdb:** The first write from duckdb 2.0 to a lake whose
 #' catalog is a DuckDB file rewrites that file in a storage format duckdb
@@ -477,6 +490,19 @@ attach_ducklake <- function(ducklake_name, lake_path,
       (!is.null(catalog_connection_string) &&
          is_remote_path(catalog_connection_string))
   )
+
+  # With no version named, DuckLake creates a catalog, and migrates one, in
+  # the newest format the extension knows, which can be newer than this
+  # package supports. Name the newest supported format where nothing can
+  # conflict with it: for a migration, and for a local catalog file that
+  # does not exist yet. An existing catalog in an older format would be
+  # refused without a migration, so it gets no version.
+  if (is.null(ducklake_version) &&
+      (isTRUE(automatic_migration) ||
+         (!is.null(catalog_path) && !is_remote_path(catalog_path) &&
+            !catalog_existed))) {
+    ducklake_version <- supported_formats[length(supported_formats)]
+  }
 
   # Build and run the ATTACH command
   attach_sql <- build_attach_sql(ducklake_name, lake_path, backend,

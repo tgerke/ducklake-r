@@ -1,6 +1,7 @@
 # Catalog format versions: DUCKLAKE_VERSION on attach, AUTOMATIC_MIGRATION
-# from 1.0 to 1.1, the format version get_ducklake_info() reports, and
-# attach_ducklake()'s refusal of a format the package does not support
+# from 1.0 to 1.1, the format version get_ducklake_info() reports, the
+# format attach_ducklake() asks for when none is named, and its refusal of
+# a format the package does not support
 
 # A lake that does not exist yet, for a test to attach by hand
 format_lake_spec <- function() {
@@ -164,6 +165,82 @@ test_that("lake_format_version() reads the format, and gives NA when it cannot",
 
   expect_equal(lake_format_version(lake$ducklake_name), "1.0")
   expect_true(is.na(lake_format_version("no_lake_of_this_name")))
+})
+
+test_that("with no version named, a new local catalog and a migration ask for 1.1", {
+  lake <- format_lake_spec()
+  on.exit(cleanup_format_lake(lake), add = TRUE)
+  other <- format_lake_spec()
+  on.exit(cleanup_format_lake(other), add = TRUE)
+
+  statements <- character()
+  run <- db_execute
+  local_mocked_bindings(
+    db_execute = function(sql, ...) {
+      statements <<- c(statements, sql)
+      run(sql, ...)
+    }
+  )
+  attach_statement <- function(...) {
+    statements <<- character()
+    attach_ducklake(...)
+    grep("^ATTACH", statements, value = TRUE)
+  }
+
+  sql <- attach_statement(lake$name, lake_path = lake$dir)
+  expect_match(sql, "DUCKLAKE_VERSION '1.1'", fixed = TRUE)
+  detach_ducklake(lake$name)
+
+  # An existing catalog gets no version: naming 1.1 would refuse a 1.0 lake
+  sql <- attach_statement(lake$name, lake_path = lake$dir)
+  expect_length(sql, 1)
+  expect_no_match(sql, "DUCKLAKE_VERSION")
+  detach_ducklake(lake$name)
+
+  # A migration names its target, or DuckLake picks the newest format it knows
+  sql <- attach_statement(lake$name, lake_path = lake$dir, automatic_migration = TRUE)
+  expect_match(sql, "DUCKLAKE_VERSION '1.1', AUTOMATIC_MIGRATION", fixed = TRUE)
+  detach_ducklake(lake$name)
+
+  sql <- attach_statement(other$name, lake_path = other$dir, ducklake_version = "1.0")
+  expect_match(sql, "DUCKLAKE_VERSION '1.0'", fixed = TRUE)
+})
+
+test_that("a new catalog on a server gets no version, a migration there does", {
+  on.exit(detach_ducklake("pg_format_lake"), add = TRUE)
+
+  statements <- character()
+  local_mocked_bindings(
+    db_execute = function(sql, ...) {
+      statements <<- c(statements, sql)
+      invisible(0)
+    }
+  )
+  attach_statement <- function(...) {
+    statements <<- character()
+    attach_ducklake(
+      "pg_format_lake",
+      backend = "postgres",
+      catalog_connection_string = "dbname=lakes",
+      lake_path = "s3://lakes/pg_format_lake",
+      commit_message = NULL,
+      ...
+    )
+    grep("^ATTACH", statements, value = TRUE)
+  }
+
+  # Whether the lake exists is not known before the ATTACH
+  sql <- attach_statement()
+  expect_length(sql, 1)
+  expect_no_match(sql, "DUCKLAKE_VERSION")
+
+  sql <- attach_statement(automatic_migration = TRUE)
+  expect_match(sql, "DUCKLAKE_VERSION '1.1', AUTOMATIC_MIGRATION", fixed = TRUE)
+
+  # So a refusal there cannot say whether the call created the lake
+  local_mocked_bindings(lake_format_version = function(...) "2.0")
+  err <- expect_error(attach_statement(), "catalog format")
+  expect_match(one_line(err), "If this call created the lake", fixed = TRUE)
 })
 
 test_that("attach_ducklake() refuses a catalog format the package does not support", {

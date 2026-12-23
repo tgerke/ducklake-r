@@ -782,6 +782,49 @@
   on 2.0.1 (`BEGIN; ATTACH; ROLLBACK` leaves the lake unattached while
   the registry still lists it), and a lake name that is a reserved word
   (`left`) is a parser error, because the `ATTACH` alias is not quoted.
+- **`attach_ducklake()` names format 1.1 where DuckLake would pick its
+  newest** (2026-12-23, a pin Travis approved with the guard above). With
+  no version in the `ATTACH`, DuckLake creates a catalog in, and under
+  `AUTOMATIC_MIGRATION` migrates one to, the newest format its extension
+  knows. That is read from `InitializeNewDuckLake()` and
+  `ResolveTargetVersion()` on duckdb/ducklake main (`0925b2bafa`,
+  2026-12-23), where the newest is `2.0-dev1`, and the preview docs say
+  the same ("or to 2.0 if no version is requested"). Left alone, a
+  default `attach_ducklake()` on duckdb 2.1 would create a catalog the
+  guard then refuses, and `automatic_migration = TRUE` would move a 1.0
+  or 1.1 lake to 2.0 for good. So when `ducklake_version` is `NULL` the
+  call names the last entry of `supported_formats` in two cases:
+  `automatic_migration = TRUE` on any backend, and a local catalog file
+  that does not exist yet. An existing catalog gets no version, because
+  `DUCKLAKE_VERSION '1.1'` on a 1.0 catalog is refused without a
+  migration. Confirmed on 2.0.1, where the newest format is 1.1 and so
+  nothing changes: a new catalog is 1.1 with the option, alone or with
+  `AUTOMATIC_MIGRATION`; the pair writes no snapshot on an existing 1.1
+  catalog (read-only included) and migrates a 1.0 one; and a missing
+  catalog under `READ_ONLY`, `CREATE_IF_NOT_EXISTS false`, or
+  `SNAPSHOT_VERSION` fails with the same error with and without the
+  option. Not run on a 2.0 extension, which needs DuckDB 2.1: that
+  `DUCKLAKE_VERSION '1.1'` creates a 1.1 catalog there comes from the
+  preview docs and the source, and so does the expectation that
+  `automatic_migration = TRUE` on a catalog already at 2.0 fails with
+  DuckLake's "Cannot downgrade a DuckLake catalog" in place of the
+  guard's message, because the package named 1.1. With the pin, the
+  guard's "This call created the catalog" line is a backstop for a
+  DuckLake that does not honor the option. The pin misses two cases, both
+  left to the guard: a new lake on a PostgreSQL, MySQL, or Quack catalog,
+  where whether the lake exists is not known before the `ATTACH`; and a
+  local catalog file that exists but holds no lake.
+  `CREATE_IF_NOT_EXISTS false` on a missing catalog leaves such a file
+  behind (12,288 bytes, confirmed on 2.0.1), as a pinned attach does, and
+  the next attach then finds `catalog_existed` true, names no version,
+  and, as before this change, does not label snapshot 0. Rejected:
+  setting `ducklake_default_version` around the `ATTACH`, which would
+  cover every new catalog because DuckLake decides what is new, but is a
+  session-wide setting on a connection that may be the user's, changed
+  meaning between the 2.0.0 and 2.0.1 extension builds, and does not
+  steer a migration, so the option would be needed anyway; and naming 1.1
+  always and retrying on a version-mismatch error, since a failed
+  statement aborts a caller's open transaction.
 - **`codecov/project` compares line counts across covr versions**
   (2026-12-23). covr 4.1.0 reached CRAN on 2026-12-01 and counts 3,730
   lines in this package where 3.6.5 counted 4,370, with no change to the
