@@ -1116,7 +1116,7 @@
   `Sys.time()` or to a snapshot's own time straight after a commit.
   `wait_until_past()` in `helper-postgres.R` keeps the PostgreSQL tests
   from depending on it, and in CI the server is a container on the runner
-  and shares its clock. Not done: the documentation says nothing about
-  clocks. A sentence for `vignette("deployment")`, that clients and a
-  catalog server need synchronized clocks for time travel to recent
-  snapshots, was proposed and not written.
+  and shares its clock. `vignette("deployment")` says in its catalog
+  section to keep the clients and a PostgreSQL server on synchronized
+  clocks (added 2026-12-23, when Travis asked for it). It names PostgreSQL
+  only, because no other catalog server was probed.
