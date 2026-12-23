@@ -434,16 +434,12 @@ attach_ducklake <- function(ducklake_name, lake_path,
     ))
   }
 
-  # DuckDB refuses a statement that is not valid UTF-8, so such a string
-  # can never attach, and R's regex functions warn about one with the
-  # whole string, a password included, quoted in the warning
-  if (is.character(catalog_connection_string) &&
-      !all(validUTF8(enc2utf8(catalog_connection_string)))) {
-    cli::cli_abort(c(
-      "{.arg catalog_connection_string} holds bytes that are not valid text.",
-      "i" = "DuckDB reads a statement as UTF-8. Check the encoding the string was read with."
-    ))
-  }
+  # DuckDB refuses a statement that is not valid UTF-8, so a string with
+  # other bytes in it can never attach, and R's regex functions warn about
+  # one with the whole string, a password or a key, quoted in the warning
+  check_valid_text(catalog_connection_string, "catalog_connection_string")
+  check_valid_text(meta_encryption_key, "meta_encryption_key")
+  check_valid_text(quack_token, "quack_token")
 
   if (missing(lake_path) || is.null(lake_path)) {
     cli::cli_abort(c(
@@ -599,14 +595,18 @@ attach_ducklake <- function(ducklake_name, lake_path,
                                   metadata_schema,
                                   ducklake_version = ducklake_version,
                                   quack_token = quack_token)
-  if (is_local_catalog(backend, catalog_connection_string)) {
+  # DuckLake and the catalog database's extension quote the connection
+  # string in their errors, a password in it included. The path of a local
+  # catalog file is no secret, and its errors are left as DuckDB gives them.
+  to_mask <- if (!is_local_catalog(backend, catalog_connection_string)) {
+    catalog_connection_string
+  }
+  if (is.null(to_mask)) {
     db_execute(attach_sql)
   } else {
-    # DuckLake and the catalog database's extension quote the connection
-    # string in their errors, a password in it included
     tryCatch(
       db_execute(attach_sql),
-      error = function(e) stop(mask_attach_error(e, catalog_connection_string))
+      error = function(e) stop(mask_attach_error(e, to_mask))
     )
   }
 
@@ -631,7 +631,7 @@ attach_ducklake <- function(ducklake_name, lake_path,
   # can write to one attached database, so a label there would block the
   # lake writes that follow it.
   if (may_have_created && !in_transaction(conn)) {
-    label_creation_snapshot(ducklake_name, author, commit_message, conn)
+    label_creation_snapshot(ducklake_name, author, commit_message, conn, mask = to_mask)
   }
 
   invisible(NULL)

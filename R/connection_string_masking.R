@@ -1,12 +1,26 @@
 # Pieces of the patterns that find a password in a connection string. A key
-# holds a secret when its name contains one of four stems. A value may be
-# quoted, in single quotes (libpq) or in double quotes (DuckDB's mysql
-# extension), with backslash escapes, and a quote that is never closed runs
-# to the end. A bare value has no space in it that a backslash does not
-# escape.
-secret_key <- "[A-Za-z0-9_]*(?:pass|pwd|secret|token)[A-Za-z0-9_]*"
-quoted_value <- "'(?:[^'\\\\]|\\\\.)*(?:'|$)|\"(?:[^\"\\\\]|\\\\.)*(?:\"|$)"
+# holds a secret when its name contains one of these stems; `scram` is for
+# the `scram_client_key` and `scram_server_key` of libpq 18. In the query of
+# a URL, `sig` adds the signature of a signed link to an object store. A
+# value may be quoted, in single quotes (libpq) or in double quotes (DuckDB's
+# mysql extension), with backslash escapes, and a quote that is never closed
+# runs to the end. A bare value has no space in it that a backslash does not
+# escape. In a whole connection string a value runs on to the next `key =`,
+# so the words after a password that was not quoted are part of it. A key
+# may hold hyphens, which no keyword of libpq does, so that the search does
+# not start again in the middle of one (after `X-Amz-Security-`, say).
+secret_stem <- "(?:pass|pwd|secret|token|scram)"
+secret_key <- sprintf("[A-Za-z0-9_-]*%s[A-Za-z0-9_-]*", secret_stem)
+query_stem <- "(?:pass|pwd|secret|token|scram|sig|%[0-9a-f]{2})"
+quoted_value <- "'(?:[^'\\\\]|\\\\.)*(?:'|\\\\?$)|\"(?:[^\"\\\\]|\\\\.)*(?:\"|\\\\?$)"
 bare_char <- "(?:\\\\.|[^\\s\\\\])"
+# One parameter of a query, whatever its key: the search for keyword syntax
+# steps over these, which the query's own rule has dealt with
+query_pair <- "[?&]\\s*[^=&\\s]*\\s*=\\s*[^&\\s]*"
+whole_value <- sprintf(
+  "(?:%s)?%s*(?:\\s+(?![A-Za-z0-9_-]+\\s*=)%s+)*(?:\\s*\\\\$)?",
+  quoted_value, bare_char, bare_char
+)
 
 #' Make text safe for the regex functions
 #'
@@ -24,6 +38,19 @@ as_valid_utf8 <- function(x) {
   x
 }
 
+#' Mask everything when the regex engine gives up
+#'
+#' Past its match limit, which a value of several million characters
+#' reaches, PCRE warns and `gsub()` returns the text as it was.
+#'
+#' @param x A character vector.
+#' @param mask A function that masks `x`.
+#' @returns `mask(x)`, or `***` for every element when `mask()` warned.
+#' @noRd
+mask_or_hide <- function(x, mask) {
+  tryCatch(mask(x), warning = function(w) rep_len("***", length(x)))
+}
+
 #' Mask the passwords in a catalog connection string
 #'
 #' `x` holds whole connection strings, so the masking can take too much
@@ -31,36 +58,67 @@ as_valid_utf8 <- function(x) {
 #' `ATTACH` is often one libpq could not parse, with a space or a slash in
 #' the password that should have been quoted or percent-encoded.
 #'
-#' In a URI, a string that starts with a scheme, everything from the first
-#' colon after `://` to the last `@` is the password, and the value of a
-#' query parameter whose key holds a secret runs to the next `&`. In a
-#' keyword string the value of such a key runs to the next `key =`, so
-#' words that follow a password with no key of their own are part of it.
+#' libpq takes a string for a URI by its first characters. Here `://` before
+#' any `=` makes one, so that a URI with a prefix or a quote in front of it,
+#' which libpq refuses, is read the same way.
 #'
 #' @param x A character vector of connection strings.
 #' @returns `x` with `***` in place of each password.
 #' @noRd
 mask_connection_string <- function(x) {
-  x <- as_valid_utf8(x)
-  uri <- !is.na(x) & grepl("^\\s*[A-Za-z][A-Za-z0-9+.-]*://", x)
+  mask_or_hide(as_valid_utf8(x), function(x) {
+    uri <- !is.na(x) & grepl("^[^=]*://", x, perl = TRUE)
+    x[uri] <- mask_uri(x[uri])
+    x[!uri] <- mask_keywords(x[!uri])
+    # Whatever the two readers do not look at, a URL inside a keyword
+    # string for one
+    mask_passwords_in_text(x)
+  })
+}
 
-  # The query before the user information: a password in the query may
-  # hold an @, which would then pass for the end of the user information
-  x[uri] <- gsub(
-    sprintf("(?is)([?&]%s=)[^&]*", secret_key),
-    "\\1***", x[uri], perl = TRUE
+#' Mask the passwords in a URI
+#'
+#' @param x A character vector of URIs, valid UTF-8.
+#' @returns `x` with `***` in place of each password.
+#' @noRd
+mask_uri <- function(x) {
+  # The user information as libpq reads it: it ends at the first @ before
+  # any slash. Before the query, so that a password that holds "&token="
+  # is masked in one piece.
+  x <- sub("(?s)^(.*?://[^/:@]*):[^/@]*@", "\\1:***@", x, perl = TRUE)
+  # In the query a key is whatever stands between [?&] and =. libpq drops
+  # the spaces around it and decodes percent escapes in it, and object
+  # stores write hyphens (X-Amz-Security-Token). A value runs to the next &.
+  x <- gsub(
+    sprintf("(?is)([?&][^=&]*%s[^=&]*=)[^&]*", query_stem),
+    "\\1***", x, perl = TRUE
   )
-  x[uri] <- sub("(?s)^([^:]*://[^/:]*):.*@", "\\1:***@", x[uri], perl = TRUE)
+  # A password with a slash or an @ in it, which libpq does not read as
+  # one: everything from the first colon to the last @
+  x <- sub("(?s)^(.*?://[^/:]*):.*@", "\\1:***@", x, perl = TRUE)
+  # Keyword syntax mixed into a URI
+  gsub(
+    sprintf(
+      "(?is)%s(*SKIP)(*FAIL)|(?<![A-Za-z0-9_-])(%s[\"']?\\s*=\\s*)%s",
+      query_pair, secret_key, whole_value
+    ),
+    "\\1***", x, perl = TRUE
+  )
+}
 
-  value <- sprintf(
-    "(?:%s)?%s*(?:\\s+(?![A-Za-z0-9_]+\\s*=)%s+)*\\\\?",
-    quoted_value, bare_char, bare_char
+#' Mask the passwords in a keyword string
+#'
+#' @param x A character vector of `key=value` strings, valid UTF-8.
+#' @returns `x` with `***` in place of each password.
+#' @noRd
+mask_keywords <- function(x) {
+  # The quote after the key is for the mysql extension, which reads a
+  # quoted key. The lookbehind changes no result and keeps the search from
+  # starting again at every letter of a long word.
+  gsub(
+    sprintf("(?is)(?<![A-Za-z0-9_-])(%s[\"']?\\s*=\\s*)%s", secret_key, whole_value),
+    "\\1***", x, perl = TRUE
   )
-  x[!uri] <- gsub(
-    sprintf("(?is)(%s\\s*=\\s*)%s", secret_key, value),
-    "\\1***", x[!uri], perl = TRUE
-  )
-  x
 }
 
 #' Mask what looks like a password in free text
@@ -73,19 +131,22 @@ mask_connection_string <- function(x) {
 #' @returns `x` with `***` in place of each password found.
 #' @noRd
 mask_passwords_in_text <- function(x) {
-  x <- as_valid_utf8(x)
-  x <- gsub(
-    sprintf("(?i)([?&]%s=)[^&\\s]*", secret_key),
-    "\\1***", x, perl = TRUE
-  )
-  x <- gsub("(://[^/:@\\s]*):[^/\\s]*@", "\\1:***@", x, perl = TRUE)
-  gsub(
-    sprintf(
-      "(?is)(?<![A-Za-z0-9_?&])(%s\\s*=\\s*)(?:%s|%s*\\\\?)",
-      secret_key, quoted_value, bare_char
-    ),
-    "\\1***", x, perl = TRUE
-  )
+  mask_or_hide(as_valid_utf8(x), function(x) {
+    # In the order mask_uri() works in, and for the same reasons
+    x <- gsub("(://[^/:@\\s]*):[^/@\\s]*@", "\\1:***@", x, perl = TRUE)
+    x <- gsub(
+      sprintf("(?i)([?&]\\s*[^=&\\s]*%s[^=&\\s]*\\s*=\\s*)[^&\\s]*", query_stem),
+      "\\1***", x, perl = TRUE
+    )
+    x <- gsub("(://[^/:@\\s]*):[^/\\s]*@", "\\1:***@", x, perl = TRUE)
+    gsub(
+      sprintf(
+        "(?is)%s(*SKIP)(*FAIL)|(?<![A-Za-z0-9_-])(%s[\"']?\\s*=\\s*)(?:%s|%s*\\\\?)",
+        query_pair, secret_key, quoted_value, bare_char
+      ),
+      "\\1***", x, perl = TRUE
+    )
+  })
 }
 
 #' Mask a connection string, and any other password, in text
@@ -124,19 +185,21 @@ mask_in_text <- function(text, connection_string) {
 #'
 #' @param e The condition DuckDB raised.
 #' @param connection_string The catalog connection string of the attach.
-#' @returns `e` with `mask_in_text()` applied to its text fields, and to
-#'   those of a parent error, and without its backtrace: rlang keeps the
-#'   error it wrapped, unmasked, inside the backtrace.
+#' @returns `e` with `mask_in_text()` applied to every piece of text in it,
+#'   at any depth, a parent error included, and without a backtrace: rlang
+#'   keeps the error it wrapped, unmasked, inside the backtrace.
 #' @noRd
 mask_attach_error <- function(e, connection_string) {
-  for (field in names(e)) {
-    if (is.character(e[[field]])) {
-      e[[field]][] <- mask_in_text(e[[field]], connection_string)
+  mask <- function(x) {
+    if (inherits(x, "condition")) {
+      x$trace <- NULL
     }
+    if (is.character(x)) {
+      x[] <- mask_in_text(x, connection_string)
+    } else if (is.list(x)) {
+      x[] <- lapply(x, mask)
+    }
+    x
   }
-  if (inherits(e$parent, "condition")) {
-    e$parent <- mask_attach_error(e$parent, connection_string)
-  }
-  e$trace <- NULL
-  e
+  mask(e)
 }

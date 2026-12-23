@@ -51,6 +51,14 @@ test_that("a password in a keyword string is masked", {
       "host=h sslpassword=*** password=*** sslkey=/k.pem",
     "host=h oauth_client_secret=sekrit oauth_client_id=me" =
       "host=h oauth_client_secret=*** oauth_client_id=me",
+    # The keys libpq 18 added for passing SCRAM through: a client key signs in
+    "host=h scram_client_key=c2Vrcml0 scram_server_key=c2VydmVy dbname=d" =
+      "host=h scram_client_key=*** scram_server_key=*** dbname=d",
+    # The mysql extension reads a quoted key
+    "host=h user=u \"password\"=sekrit db=d" = "host=h user=u \"password\"=*** db=d",
+    "host=h ssl-password=sekrit dbname=d" = "host=h ssl-password=*** dbname=d",
+    # A missing space before the key leaves it inside another value
+    "host=hpassword=sekrit" = "host=hpassword=***",
     # The rule goes by the key's name, so libpq's password file is masked too
     "host=h passfile=/home/me/.pgpass dbname=d" = "host=h passfile=*** dbname=d"
   )
@@ -112,6 +120,39 @@ test_that("a password in a URI is masked", {
   }
 })
 
+test_that("a URI is masked as libpq reads it", {
+  # Each of these parses: the connection is attempted
+  cases <- c(
+    # libpq drops the spaces around a key in the query
+    "postgresql://u@h/d?password =sekrit" = "postgresql://u@h/d?password =***",
+    "postgresql://u@h/d? password=sekrit" = "postgresql://u@h/d? password=***",
+    "postgresql://u@h/d?connect_timeout=2& password=sekrit&sslmode=require" =
+      "postgresql://u@h/d?connect_timeout=2& password=***&sslmode=require",
+    # and decodes percent escapes in it
+    "postgresql://u@h/d?pass%77ord=sekrit&connect_timeout=3" =
+      "postgresql://u@h/d?pass%77ord=***&connect_timeout=3",
+    # A password that reads like a query parameter is still the user
+    # information, up to the first @
+    "postgresql://u:Tr0ub4dor&secret=3@h/d" = "postgresql://u:***@h/d",
+    "postgresql://u:abc?password=def@h/d" = "postgresql://u:***@h/d"
+  )
+  for (given in names(cases)) {
+    expect_equal(mask_connection_string(given), cases[[given]])
+  }
+})
+
+test_that("the credentials in a signed link to a catalog file are masked", {
+  cases <- c(
+    "https://files.example.org/lake.ducklake?X-Amz-Security-Token=sekrit&X-Amz-Signature=sekrit&X-Amz-Expires=60" =
+      "https://files.example.org/lake.ducklake?X-Amz-Security-Token=***&X-Amz-Signature=***&X-Amz-Expires=60",
+    "https://acct.blob.core.windows.net/c/lake.ducklake?sv=2022&se=2027&sig=sekrit" =
+      "https://acct.blob.core.windows.net/c/lake.ducklake?sv=2022&se=2027&sig=***"
+  )
+  for (given in names(cases)) {
+    expect_equal(mask_connection_string(given), cases[[given]])
+  }
+})
+
 test_that("a password libpq could not have parsed is masked whole", {
   # The string of a failed ATTACH is often one with a space, a slash, or a
   # quote in the password that was not quoted, escaped, or percent-encoded
@@ -131,7 +172,17 @@ test_that("a password libpq could not have parsed is masked whole", {
     "postgresql://u:sekrit@h/d?password=sek@rit" = "postgresql://u:***@h/d?password=***",
     "postgresql://u@h/d?Password=sekrit" = "postgresql://u@h/d?Password=***",
     " postgresql://u:sekrit@h/d" = " postgresql://u:***@h/d",
-    "POSTGRESQL://u:sekrit@h/d" = "POSTGRESQL://u:***@h/d"
+    "POSTGRESQL://u:sekrit@h/d" = "POSTGRESQL://u:***@h/d",
+    # A URI with something in front of it, and with keyword syntax after it
+    "postgres:postgresql://u:sekrit@h/d" = "postgres:postgresql://u:***@h/d",
+    "jdbc:postgresql://u:sekrit@h/d" = "jdbc:postgresql://u:***@h/d",
+    "'postgresql://u:sekrit@h/d'" = "'postgresql://u:***@h/d'",
+    "postgresql://u@h/d password=two words" = "postgresql://u@h/d password=***",
+    # A quote that is never closed, with a backslash at the very end
+    "host=h password='sek rit sslmode=disable\\" = "host=h password=***",
+    # A URL with credentials inside a keyword string
+    "host=h sslrootcert=https://u:sekrit@ca.example.org/ca.pem dbname=d" =
+      "host=h sslrootcert=https://u:***@ca.example.org/ca.pem dbname=d"
   )
   for (given in names(cases)) {
     expect_equal(mask_connection_string(given), cases[[given]])
@@ -211,6 +262,28 @@ test_that("a connection string that is not valid text is refused without being s
   # A string in another encoding that R knows about is valid text
   latin1 <- iconv("caf\u00e9.ducklake", "UTF-8", "latin1")
   expect_true(all(validUTF8(enc2utf8(latin1))))
+})
+
+test_that("text the regex engine gives up on is hidden whole", {
+  # Past PCRE's match limit gsub() warns and returns its input unmasked
+  gave_up <- function(x) {
+    warning("PCRE error\n\t'match limit exceeded'")
+    x
+  }
+  expect_equal(mask_or_hide(c("password=sekrit", "host=h"), gave_up), c("***", "***"))
+  expect_equal(mask_or_hide("host=h", toupper), "HOST=H")
+})
+
+test_that("a long run of word characters does not slow the search down", {
+  # Timing: without the lookbehind in front of the key these took seconds
+  skip_on_cran()
+  long <- c(
+    paste0(strrep("pass", 2000), " x=1"),
+    paste0(strrep("a", 8000), " x=1"),
+    paste0(strrep("token", 1600), "!=")
+  )
+  elapsed <- system.time(mask_connection_string(long))[["elapsed"]]
+  expect_lt(elapsed, 1)
 })
 
 test_that("masking a masked string changes nothing", {
@@ -300,6 +373,12 @@ test_that("in free text a value ends at the next space", {
     "near d?sslpassword=sekrit&connect_timeout=3 and on" =
       "near d?sslpassword=***&connect_timeout=3 and on",
     "near password=sek\\ rit and on" = "near password=*** and on",
+    "near d?password =sekrit and on" = "near d?password =*** and on",
+    "to https://f.example.org/l?X-Amz-Security-Token=sekrit&X-Amz-Expires=60 and on" =
+      "to https://f.example.org/l?X-Amz-Security-Token=***&X-Amz-Expires=60 and on",
+    "at postgresql://u:Tr0ub4dor&secret=3@h/d and on" = "at postgresql://u:***@h/d and on",
+    "at postgresql://u:sek@rit@h/d and on" = "at postgresql://u:***@h/d and on",
+    "option ssl-password=sekrit was not accepted" = "option ssl-password=*** was not accepted",
     # The query is masked first here too
     "at postgresql://u:sekrit@h?password=sek@rit and on" =
       "at postgresql://u:***@h?password=*** and on",
@@ -332,6 +411,32 @@ test_that("the registry keeps a server's connection string with its password mas
   # A catalog file read from a URL is not a local path
   register_lake("masked_lake", "duckdb", "https://u:sekrit@files.example.org/lake.ducklake")
   expect_equal(stored(), "https://u:***@files.example.org/lake.ducklake")
+})
+
+test_that("a string with a server's prefix is not a local catalog, whatever the backend", {
+  # DuckLake reads the catalog type from the prefix: the default backend
+  # with "postgres:..." connects to that server
+  dsn <- "postgres:host=h user=u password=sekrit dbname=d"
+  expect_false(is_local_catalog("duckdb", dsn))
+  expect_false(is_local_catalog("duckdb", "mysql:host=h user=u password=sekrit"))
+  expect_false(is_local_catalog("duckdb", "md:lake?motherduck_token=sekrit"))
+  expect_true(is_local_catalog("duckdb", NULL))
+  expect_true(is_local_catalog("duckdb", "/lakes/trial.ducklake"))
+  expect_true(is_local_catalog("duckdb", "C:/lakes/trial.ducklake"))
+  expect_true(is_local_catalog("sqlite", "catalog.sqlite"))
+  expect_false(is_local_catalog("postgres", "host=h"))
+
+  on.exit(unregister_lake("prefixed_lake"), add = TRUE)
+  register_lake("prefixed_lake", "duckdb", dsn)
+  expect_equal(
+    get_ducklake_env()$lakes$prefixed_lake$catalog_connection_string,
+    "postgres:host=h user=u password=*** dbname=d"
+  )
+
+  e <- failed_attach(refused_connection("host=h user=u password=sekrit dbname=d"), catalog_connection_string = dsn)
+  msg <- conditionMessage(e)
+  expect_match(msg, "password=*** dbname=d", fixed = TRUE)
+  expect_no_match(msg, "sekrit", fixed = TRUE)
 })
 
 test_that("the registry keeps the path of a local catalog file as it was given", {
@@ -436,6 +541,111 @@ test_that("the masked error is duckdb's own, with no other copy of the password"
   # The attach of a local catalog is not wrapped, so the backtrace stays
   local_catalog <- failed_attach(refused_connection(dsn))
   expect_false(is.null(local_catalog$trace))
+})
+
+test_that("the warning from a failed creation label masks the connection string", {
+  skip_if_not_installed("duckdb")
+  dsn <- "host=db.example.org user=analyst password=sekrit"
+  text <- sprintf("Unable to connect to Postgres at \"%s\": FATAL:  sorry, too many clients already", dsn)
+  conn <- get_ducklake_connection()
+  local_mocked_bindings(
+    update_snapshot_metadata = function(...) {
+      DBI::dbExecute(conn, sprintf("SELECT error(%s)", quote_sql(text)))
+    }
+  )
+  warned <- function(...) {
+    tryCatch(
+      label_creation_snapshot("lk", "Data Engineer", "Create lake", conn, ...),
+      warning = function(w) conditionMessage(w)
+    )
+  }
+
+  masked <- warned(mask = dsn)
+  expect_match(masked, "Could not label", fixed = TRUE)
+  expect_match(masked, "at \"host=db.example.org user=analyst password=***\": FATAL", fixed = TRUE)
+  expect_no_match(masked, "sekrit", fixed = TRUE)
+
+  # A local catalog passes no string, and its message is left alone
+  as_given <- warned()
+  expect_match(as_given, "password=sekrit", fixed = TRUE)
+})
+
+test_that("attach_ducklake() hands a server's connection string to the creation label", {
+  skip_if_not_installed("duckdb")
+  dsn <- "host=db.example.org user=analyst password=sekrit"
+  lake_dir <- tempfile("label_mask_")
+  on.exit({
+    unregister_lake("lk")
+    unlink(lake_dir, recursive = TRUE)
+  }, add = TRUE)
+  handed <- list()
+  local_mocked_bindings(
+    ensure_extensions = function(...) invisible(NULL),
+    db_execute = function(sql, ...) invisible(0),
+    check_catalog_format = function(...) invisible("1.1"),
+    label_creation_snapshot = function(..., mask = NULL) {
+      handed <<- list(mask = mask)
+      invisible(TRUE)
+    }
+  )
+
+  attach_ducklake("lk", lake_path = lake_dir, backend = "postgres", catalog_connection_string = dsn)
+  expect_equal(handed$mask, dsn)
+  expect_equal(
+    get_ducklake_env()$lakes$lk$catalog_connection_string,
+    "host=db.example.org user=analyst password=***"
+  )
+
+  # The path of a local catalog file is not masked anywhere
+  attach_ducklake("lk", lake_path = lake_dir)
+  expect_null(handed$mask)
+})
+
+test_that("an encryption key or a token that is not valid text is refused without being shown", {
+  lake_dir <- tempfile("invalid_key_")
+  refused <- function(...) {
+    tryCatch(attach_ducklake("lk", lake_path = lake_dir, ...), error = function(e) conditionMessage(e))
+  }
+
+  # Before the check, quote_sql() warned here with the key quoted
+  expect_no_warning(msg <- refused(meta_encryption_key = "sek\xffrit-key"))
+  expect_match(msg, "meta_encryption_key", fixed = TRUE)
+  expect_match(msg, "not valid text", fixed = TRUE)
+  expect_no_match(msg, "sek", fixed = TRUE)
+
+  expect_no_warning(
+    msg <- refused(
+      backend = "quack", catalog_connection_string = "quack:localhost:1",
+      quack_token = "sek\xffrit"
+    )
+  )
+  expect_match(msg, "quack_token", fixed = TRUE)
+  expect_no_match(msg, "sek", fixed = TRUE)
+  expect_false(dir.exists(lake_dir))
+})
+
+test_that("text at any depth of the error is masked", {
+  dsn <- "host=h user=u password=sekrit"
+  cnd <- structure(
+    class = c("duckdb_error", "error", "condition"),
+    list(
+      message = "refused",
+      extra_info = list(path = dsn, more = list(c(statement = paste("ATTACH", dsn)), 7L)),
+      dsn,
+      call = NULL
+    )
+  )
+
+  masked <- mask_attach_error(cnd, dsn)
+
+  expect_s3_class(masked, "duckdb_error")
+  expect_equal(masked$extra_info$path, "host=h user=u password=***")
+  expect_equal(
+    masked$extra_info$more,
+    list(c(statement = "ATTACH host=h user=u password=***"), 7L)
+  )
+  expect_equal(masked[[3]], "host=h user=u password=***")
+  expect_length(grepRaw("sekrit", serialize(masked, NULL), fixed = TRUE, all = TRUE), 0)
 })
 
 test_that("a parent error is masked with the error that carries it", {
