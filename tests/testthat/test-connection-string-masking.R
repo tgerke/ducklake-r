@@ -67,6 +67,47 @@ test_that("a password in a keyword string is masked", {
   }
 })
 
+test_that("the value of a setting that is not a known one is masked", {
+  cases <- c(
+    # A mistyped key: libpq refuses the string, and DuckLake quotes it whole
+    "host=h user=u pasword=sekrit dbname=d" = "host=h user=u pasword=*** dbname=d",
+    "host=h user=u pw=sekrit dbname=d" = "host=h user=u pw=*** dbname=d",
+    "postgresql://u@h/d?pasword=sekrit&sslmode=require" =
+      "postgresql://u@h/d?pasword=***&sslmode=require",
+    # A word that is no pair at all
+    "host=h user=u password:sekrit dbname=d" = "host=h user=u *** dbname=d",
+    "host=h user=u sekrit dbname=d" = "host=h user=u *** dbname=d",
+    # An earlier value that ends in a key-shaped word does not hide the pair
+    # after it. The search of free text that runs last then takes the
+    # masked pair for the value of "token=".
+    "host=h application_name=token= password='abc dbname=x def'" =
+      "host=h application_name=token= ***",
+    # A quote that is never closed on a known setting does not make the
+    # rest of the string its value
+    "host=h application_name='my app password=sekrit" =
+      "host=h application_name='my *** password=***"
+  )
+  for (given in names(cases)) {
+    expect_equal(mask_connection_string(given), cases[[given]])
+  }
+})
+
+test_that("the settings libpq and the mysql extension know are shown", {
+  shown <- c(
+    paste(
+      "host=db.example.org hostaddr=10.0.0.5 port=5432 dbname=lakes user=analyst",
+      "connect_timeout=10 application_name='trial lake' sslmode=verify-full",
+      "sslrootcert=/etc/ssl/ca.pem sslcert=/etc/ssl/c.pem sslkey=/etc/ssl/c.key",
+      "target_session_attrs=read-write options='-c search_path=lake' keepalives = 1"
+    ),
+    "host=db.example.org user=analyst db=lakes port=3306 ssl_mode=required ssl_ca=/etc/ssl/ca.pem",
+    "postgresql://analyst@db.example.org:5432/lakes?sslmode=require&connect_timeout=10&application_name=trial",
+    "quack:catalog.example.org:9494",
+    "postgres:host=db.example.org dbname=lakes"
+  )
+  expect_equal(mask_connection_string(shown), shown)
+})
+
 test_that("a quoted or escaped password is masked whole", {
   cases <- c(
     # libpq: single quotes, backslash escapes inside them and in bare values
@@ -113,7 +154,7 @@ test_that("a password in a URI is masked", {
     "https://u:sekrit@files.example.org/lake.ducklake" =
       "https://u:***@files.example.org/lake.ducklake",
     "s3://b/lake.ducklake?s3_access_key_id=AK&s3_secret_access_key=sekrit" =
-      "s3://b/lake.ducklake?s3_access_key_id=AK&s3_secret_access_key=***"
+      "s3://b/lake.ducklake?s3_access_key_id=***&s3_secret_access_key=***"
   )
   for (given in names(cases)) {
     expect_equal(mask_connection_string(given), cases[[given]])
@@ -144,9 +185,9 @@ test_that("a URI is masked as libpq reads it", {
 test_that("the credentials in a signed link to a catalog file are masked", {
   cases <- c(
     "https://files.example.org/lake.ducklake?X-Amz-Security-Token=sekrit&X-Amz-Signature=sekrit&X-Amz-Expires=60" =
-      "https://files.example.org/lake.ducklake?X-Amz-Security-Token=***&X-Amz-Signature=***&X-Amz-Expires=60",
+      "https://files.example.org/lake.ducklake?X-Amz-Security-Token=***&X-Amz-Signature=***&X-Amz-Expires=***",
     "https://acct.blob.core.windows.net/c/lake.ducklake?sv=2022&se=2027&sig=sekrit" =
-      "https://acct.blob.core.windows.net/c/lake.ducklake?sv=2022&se=2027&sig=***"
+      "https://acct.blob.core.windows.net/c/lake.ducklake?sv=***&se=***&sig=***"
   )
   for (given in names(cases)) {
     expect_equal(mask_connection_string(given), cases[[given]])
@@ -379,6 +420,11 @@ test_that("in free text a value ends at the next space", {
     "at postgresql://u:Tr0ub4dor&secret=3@h/d and on" = "at postgresql://u:***@h/d and on",
     "at postgresql://u:sek@rit@h/d and on" = "at postgresql://u:***@h/d and on",
     "option ssl-password=sekrit was not accepted" = "option ssl-password=*** was not accepted",
+    # The stems that only free text goes by
+    "near scram_client_key=c2Vrcml0 and on" = "near scram_client_key=*** and on",
+    "to https://a.example.org/c/l?sv=2022&sig=sekrit and on" =
+      "to https://a.example.org/c/l?sv=2022&sig=*** and on",
+    "near d?p%61ssword=sekrit and on" = "near d?p%61ssword=*** and on",
     # The query is masked first here too
     "at postgresql://u:sekrit@h?password=sek@rit and on" =
       "at postgresql://u:***@h?password=*** and on",

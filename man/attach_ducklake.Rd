@@ -273,9 +273,11 @@ where the package shows the string. \code{\link[=get_ducklake_info]{get_ducklake
 error from the \code{ATTACH} is raised with the same masking. DuckLake and
 the catalog database's extension quote the whole string when a
 connection fails, so the password would otherwise print whenever the
-server could not be reached. The value of any keyword whose name
-contains \code{pass}, \code{pwd}, \code{secret}, \code{token}, or \code{scram} is masked, and so
-is the password part of a URI. Two things stay outside the masking. When a
+server could not be reached. Every value in the string is masked except
+those of settings known to hold no secret, such as \code{host}, \code{port},
+\code{dbname}, \code{user}, and \code{sslmode}, so a mistyped \verb{pasword=} is masked as
+well. The password part of a URI is masked, and the values in its query
+by the same rule. Two things stay outside the masking. When a
 string cannot be parsed, for example because a password with a space in
 it was not quoted, the complaint from the database's client library can
 quote a piece of it. And DuckDB itself keeps the string as it was given

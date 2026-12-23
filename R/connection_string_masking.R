@@ -1,8 +1,9 @@
-# Pieces of the patterns that find a password in a connection string. A key
-# holds a secret when its name contains one of these stems; `scram` is for
-# the `scram_client_key` and `scram_server_key` of libpq 18. In the query of
-# a URL, `sig` adds the signature of a signed link to an object store. A
-# value may be quoted, in single quotes (libpq) or in double quotes (DuckDB's
+# Pieces of the patterns that find a password in a connection string. In
+# free text a key holds a secret when its name contains one of these stems;
+# `scram` is for the `scram_client_key` and `scram_server_key` of libpq 18.
+# In the query of a URL, `sig` adds the signature of a signed link to an
+# object store. A whole connection string goes by the known settings
+# further down instead. A value may be quoted, in single quotes (libpq) or in double quotes (DuckDB's
 # mysql extension), with backslash escapes, and a quote that is never closed
 # runs to the end. A bare value has no space in it that a backslash does not
 # escape. In a whole connection string a value runs on to the next `key =`,
@@ -20,6 +21,38 @@ query_pair <- "[?&]\\s*[^=&\\s]*\\s*=\\s*[^&\\s]*"
 whole_value <- sprintf(
   "(?:%s)?%s*(?:\\s+(?![A-Za-z0-9_-]+\\s*=)%s+)*(?:\\s*\\\\$)?",
   quoted_value, bare_char, bare_char
+)
+
+# The settings of libpq and of DuckDB's mysql extension that hold no secret.
+# In a whole connection string the value of every other key is masked, so
+# that a mistyped `pasword=` is, and a setting a later libpq adds. The
+# libpq names are the ones its build in the postgres extension accepts
+# (probed 2026-12-23), without `password`, `sslpassword`,
+# `oauth_client_secret`, `scram_client_key`, `scram_server_key`, and
+# `passfile`. The mysql names are from `src/mysql_utils.cpp`.
+known_settings <- c(
+  "host", "hostaddr", "port", "dbname", "user", "require_auth",
+  "channel_binding", "connect_timeout", "client_encoding", "options",
+  "application_name", "fallback_application_name", "keepalives",
+  "keepalives_idle", "keepalives_interval", "keepalives_count",
+  "tcp_user_timeout", "replication", "gssencmode", "sslmode", "requiressl",
+  "sslnegotiation", "sslcompression", "sslcert", "sslkey", "sslkeylogfile",
+  "sslcertmode", "sslrootcert", "sslcrl", "sslcrldir", "sslsni",
+  "requirepeer", "ssl_min_protocol_version", "ssl_max_protocol_version",
+  "min_protocol_version", "max_protocol_version", "krbsrvname", "gsslib",
+  "gssdelegation", "service", "target_session_attrs", "load_balance_hosts",
+  "oauth_issuer", "oauth_client_id", "oauth_scope",
+  "db", "database", "socket", "unix_socket", "compress", "compression",
+  "ssl_mode", "ssl_ca", "ssl_capath", "ssl_cert", "ssl_cipher", "ssl_crl",
+  "ssl_crlpath", "ssl_key"
+)
+known_key <- sprintf("(?:%s)", paste(known_settings, collapse = "|"))
+# A known setting with its value, which ends at its closing quote or at the
+# next space: a quote that is never closed does not make the rest of the
+# string part of it
+known_pair <- sprintf(
+  "(?<![A-Za-z0-9_-])%s\\s*=\\s*(?:'(?:[^'\\\\]|\\\\.)*'|\"(?:[^\"\\\\]|\\\\.)*\"|%s*)",
+  known_key, bare_char
 )
 
 #' Make text safe for the regex functions
@@ -88,9 +121,10 @@ mask_uri <- function(x) {
   x <- sub("(?s)^(.*?://[^/:@]*):[^/@]*@", "\\1:***@", x, perl = TRUE)
   # In the query a key is whatever stands between [?&] and =. libpq drops
   # the spaces around it and decodes percent escapes in it, and object
-  # stores write hyphens (X-Amz-Security-Token). A value runs to the next &.
+  # stores write hyphens (X-Amz-Security-Token). A value runs to the next
+  # &, and is masked unless its key is a known setting.
   x <- gsub(
-    sprintf("(?is)([?&][^=&]*%s[^=&]*=)[^&]*", query_stem),
+    sprintf("(?is)[?&]\\s*%s\\s*=[^&]*(*SKIP)(*FAIL)|([?&][^=&]*=)[^&]*", known_key),
     "\\1***", x, perl = TRUE
   )
   # A password with a slash or an @ in it, which libpq does not read as
@@ -99,8 +133,8 @@ mask_uri <- function(x) {
   # Keyword syntax mixed into a URI
   gsub(
     sprintf(
-      "(?is)%s(*SKIP)(*FAIL)|(?<![A-Za-z0-9_-])(%s[\"']?\\s*=\\s*)%s",
-      query_pair, secret_key, whole_value
+      "(?is)(?:%s|%s)(*SKIP)(*FAIL)|(?<![A-Za-z0-9_-])([\"']?[A-Za-z0-9_-]+[\"']?\\s*=\\s*)%s",
+      query_pair, known_pair, whole_value
     ),
     "\\1***", x, perl = TRUE
   )
@@ -112,11 +146,18 @@ mask_uri <- function(x) {
 #' @returns `x` with `***` in place of each password.
 #' @noRd
 mask_keywords <- function(x) {
-  # The quote after the key is for the mysql extension, which reads a
-  # quoted key. The lookbehind changes no result and keeps the search from
-  # starting again at every letter of a long word.
+  # A known setting is stepped over with its value. Of what is left, a
+  # `key=value` pair loses its value, and a word that is no pair at all
+  # (`password:x`) goes whole, unless the string starts with it (`quack:`
+  # and an address, or a prefix such as `postgres:`). The quote after the
+  # key is for the mysql extension, which reads a quoted key. The
+  # lookbehind keeps the search from starting again at every letter of a
+  # long word.
   gsub(
-    sprintf("(?is)(?<![A-Za-z0-9_-])(%s[\"']?\\s*=\\s*)%s", secret_key, whole_value),
+    sprintf(
+      "(?is)%s(*SKIP)(*FAIL)|(?<![A-Za-z0-9_-])([\"']?[A-Za-z0-9_-]+[\"']?\\s*=\\s*)%s|(?<=\\s)%s+",
+      known_pair, whole_value, bare_char
+    ),
     "\\1***", x, perl = TRUE
   )
 }
