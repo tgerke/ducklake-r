@@ -12,7 +12,8 @@ get_ducklake_info(ducklake_name = NULL)
 }
 \value{
 A one-row data frame with \code{ducklake_name}, \code{backend},
-\code{catalog} (the catalog file or connection string), \code{data_path},
+\code{catalog} (the catalog file, or the connection string with any
+password in it shown as \verb{***}, see \code{\link[=attach_ducklake]{attach_ducklake()}}), \code{data_path},
 \code{format_version}, \code{extension_version}, \code{encrypted}, and
 \code{current_snapshot}. \code{format_version} is \code{"1.1"} for a lake created
 with duckdb 2.0 and \code{"1.0"} for one created with duckdb 1.5, or with

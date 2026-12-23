@@ -219,6 +219,20 @@
 #' the rest from the secret. See
 #' \url{https://duckdb.org/docs/stable/configuration/secrets_manager}.
 #'
+#' A password that is written into `catalog_connection_string` is masked
+#' where the package shows the string. [get_ducklake_info()] reports
+#' `password=***`, or `user:***@host` for a `postgresql://` URI, and an
+#' error from the `ATTACH` is raised with the same masking. DuckLake and
+#' the catalog database's extension quote the whole string when a
+#' connection fails, so the password would otherwise print whenever the
+#' server could not be reached. The value of any keyword whose name
+#' contains `pass`, `pwd`, `secret`, or `token` is masked, and so is the
+#' password part of a URI. Two things stay outside the masking. When a
+#' string cannot be parsed, for example because a password with a space in
+#' it was not quoted, the complaint from the database's client library can
+#' quote a piece of it. And DuckDB itself keeps the string as it was given
+#' and lists it in `duckdb_databases()`. A secret avoids both.
+#'
 #' **Windows limitation:** The `postgres` and `mysql` DuckDB extensions are not
 #' available on Windows (MinGW toolchain). Only `duckdb` and `sqlite` backends
 #' work there. Use Linux, macOS, or WSL for PostgreSQL/MySQL backends.
@@ -473,7 +487,7 @@ attach_ducklake <- function(ducklake_name, lake_path,
   if (backend == "duckdb" && !read_only && is_remote_path(catalog_path)) {
     cli::cli_abort(c(
       "DuckDB cannot write its catalog file to object storage.",
-      "x" = "The catalog would live at {.val {catalog_path}}.",
+      "x" = "The catalog would live at {.val {mask_connection_string(catalog_path)}}.",
       "i" = "Pass {.arg catalog_connection_string} with a local path for the catalog file; {.arg lake_path} then only sets where the Parquet data goes.",
       "i" = "Or attach an existing remote catalog with {.code read_only = TRUE}.",
       "i" = "Or pick a {.arg backend} whose catalog lives elsewhere, such as {.val sqlite} or {.val postgres}."
@@ -574,7 +588,16 @@ attach_ducklake <- function(ducklake_name, lake_path,
                                   metadata_schema,
                                   ducklake_version = ducklake_version,
                                   quack_token = quack_token)
-  db_execute(attach_sql)
+  if (is_local_catalog(backend, catalog_connection_string)) {
+    db_execute(attach_sql)
+  } else {
+    # DuckLake and the catalog database's extension quote the connection
+    # string in their errors, a password in it included
+    tryCatch(
+      db_execute(attach_sql),
+      error = function(e) stop(mask_attach_error(e, catalog_connection_string))
+    )
+  }
 
   # Whether this call may have created the lake: not when the catalog was
   # already there
@@ -664,6 +687,27 @@ check_catalog_format <- function(ducklake_name, conn, attached_here = TRUE,
     "i" = "To create a new lake in a supported format, pass {.code ducklake_version = \"{newest}\"}.",
     "i" = left_behind
   ))
+}
+
+#' Mask the connection string in an error from the ATTACH
+#'
+#' @param e The condition DuckDB raised.
+#' @param connection_string The catalog connection string of the attach.
+#' @returns `e` with `mask_in_text()` applied to its text fields, and to
+#'   those of a parent error, and without its backtrace: rlang keeps the
+#'   error it wrapped, unmasked, inside the backtrace.
+#' @noRd
+mask_attach_error <- function(e, connection_string) {
+  for (field in names(e)) {
+    if (is.character(e[[field]])) {
+      e[[field]][] <- mask_in_text(e[[field]], connection_string)
+    }
+  }
+  if (inherits(e$parent, "condition")) {
+    e$parent <- mask_attach_error(e$parent, connection_string)
+  }
+  e$trace <- NULL
+  e
 }
 
 #' Collapse duplicate slashes in a local lake path

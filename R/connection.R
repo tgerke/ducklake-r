@@ -212,11 +212,20 @@ close_ducklake_connection <- function(warn_not_owned = TRUE) {
 #' behaviour correctly. The metadata schema is kept because the metadata
 #' database cannot be inspected for it after the attach.
 #'
+#' The path of a local catalog file is kept as given, because
+#' `backup_ducklake()` copies the catalog from it. Any other connection
+#' string is only ever shown, by `get_ducklake_info()`, so it is kept with
+#' its passwords masked.
+#'
 #' @noRd
 register_lake <- function(ducklake_name, backend, catalog_connection_string = NULL,
                           metadata_schema = NULL) {
   if (is.null(.ducklake_env$lakes)) {
     .ducklake_env$lakes <- list()
+  }
+  if (!is.null(catalog_connection_string) &&
+      !is_local_catalog(backend, catalog_connection_string)) {
+    catalog_connection_string <- mask_connection_string(catalog_connection_string)
   }
   .ducklake_env$lakes[[ducklake_name]] <- list(
     backend = backend,
