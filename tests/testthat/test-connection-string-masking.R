@@ -165,6 +165,54 @@ test_that("a string with no password comes back as it was", {
   expect_equal(mask_connection_string(c("password=sekrit", NA)), c("password=***", NA))
 })
 
+test_that("a string with bytes that are not valid text is masked without a warning", {
+  # gsub() warns about such a string, quotes it in the warning, and stops
+  given <- c(
+    "host=h password=sek\xffrit dbname=d",
+    "postgresql://u:sek\xffrit@h/d"
+  )
+  expect_no_warning(shown <- mask_connection_string(given))
+  expect_equal(shown, c("host=h password=*** dbname=d", "postgresql://u:***@h/d"))
+
+  marked <- given[1]
+  Encoding(marked) <- "bytes"
+  expect_equal(mask_connection_string(marked), "host=h password=*** dbname=d")
+
+  latin1 <- iconv("host=h password=caf\u00e9 dbname=d", "UTF-8", "latin1")
+  expect_equal(mask_connection_string(latin1), "host=h password=*** dbname=d")
+
+  expect_no_warning(
+    in_text <- mask_in_text("at \"host=h password=sek?rit\": refused", given[1])
+  )
+  expect_equal(in_text, "at \"host=h password=*** refused")
+  expect_no_warning(mask_passwords_in_text("near password=sek\xffrit and on"))
+})
+
+test_that("a connection string that is not valid text is refused without being shown", {
+  lake_dir <- tempfile("invalid_text_")
+  # Before the check, is_remote_path() warned here with the string quoted
+  expect_no_warning(
+    e <- tryCatch(
+      attach_ducklake(
+        "lk",
+        lake_path = lake_dir,
+        backend = "postgres",
+        catalog_connection_string = "host=h user=u password=sek\xffrit"
+      ),
+      error = function(e) e
+    )
+  )
+
+  msg <- conditionMessage(e)
+  expect_match(msg, "not valid text", fixed = TRUE)
+  expect_no_match(msg, "sek", fixed = TRUE)
+  expect_false(dir.exists(lake_dir))
+
+  # A string in another encoding that R knows about is valid text
+  latin1 <- iconv("caf\u00e9.ducklake", "UTF-8", "latin1")
+  expect_true(all(validUTF8(enc2utf8(latin1))))
+})
+
 test_that("masking a masked string changes nothing", {
   masked <- mask_connection_string(c(
     "host=h user=u password='sek rit' dbname=d",

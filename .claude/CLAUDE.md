@@ -985,6 +985,18 @@
   postgres extension, whose connection error comes back masked; a lake
   under a directory named `o'brien` writes a Parquet file, lists it,
   backs up, and re-attaches; and a SQLite catalog at `it's.sqlite` works.
+  A connection string with bytes that are not valid in its encoding (a
+  password read from a latin1 file as if it were UTF-8, say) is refused
+  at the top of `attach_ducklake()`, by an error that does not quote it.
+  Confirmed on duckdb 2.0.1: DuckDB refuses every statement that holds
+  such a byte ("Invalid UTF-8 in query (byte sequence mismatch)"), so the
+  string could never attach, and R's regex functions warn about one with
+  the whole string in the warning (`unable to translate 'host=h
+  password=sek<ff>rit' to a wide string`). `is_remote_path()` raised
+  that warning on every such call before this change, and `quote_sql()`
+  and the masking would have added to it. `as_valid_utf8()` gives the
+  masking functions the same protection for a string that reaches them
+  another way.
   Read and not run, because the mysql extension is not installed here
   (`src/mysql_utils.cpp` on main): it takes `password` or `passwd`,
   double-quoted values with `\\` and `\"`, reads `MYSQL_PWD` when the

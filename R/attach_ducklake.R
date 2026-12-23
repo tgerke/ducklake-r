@@ -434,6 +434,17 @@ attach_ducklake <- function(ducklake_name, lake_path,
     ))
   }
 
+  # DuckDB refuses a statement that is not valid UTF-8, so such a string
+  # can never attach, and R's regex functions warn about one with the
+  # whole string, a password included, quoted in the warning
+  if (is.character(catalog_connection_string) &&
+      !all(validUTF8(enc2utf8(catalog_connection_string)))) {
+    cli::cli_abort(c(
+      "{.arg catalog_connection_string} holds bytes that are not valid text.",
+      "i" = "DuckDB reads a statement as UTF-8. Check the encoding the string was read with."
+    ))
+  }
+
   if (missing(lake_path) || is.null(lake_path)) {
     cli::cli_abort(c(
       "A {.arg lake_path} is required.",

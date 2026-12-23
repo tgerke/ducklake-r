@@ -75,6 +75,22 @@ secret_key <- "[A-Za-z0-9_]*(?:pass|pwd|secret|token)[A-Za-z0-9_]*"
 quoted_value <- "'(?:[^'\\\\]|\\\\.)*(?:'|$)|\"(?:[^\"\\\\]|\\\\.)*(?:\"|$)"
 bare_char <- "(?:\\\\.|[^\\s\\\\])"
 
+#' Make text safe for the regex functions
+#'
+#' A string with bytes that are not valid in its encoding makes `gsub()`
+#' warn, with the whole string quoted in the warning, and then stop. Such
+#' bytes are written out as `<xx>` instead.
+#'
+#' @param x A character vector.
+#' @returns `x` as valid UTF-8.
+#' @noRd
+as_valid_utf8 <- function(x) {
+  x <- enc2utf8(x)
+  invalid <- !is.na(x) & !validUTF8(x)
+  x[invalid] <- iconv(x[invalid], "UTF-8", "UTF-8", sub = "byte")
+  x
+}
+
 #' Mask the passwords in a catalog connection string
 #'
 #' `x` holds whole connection strings, so the masking can take too much
@@ -92,6 +108,7 @@ bare_char <- "(?:\\\\.|[^\\s\\\\])"
 #' @returns `x` with `***` in place of each password.
 #' @noRd
 mask_connection_string <- function(x) {
+  x <- as_valid_utf8(x)
   uri <- !is.na(x) & grepl("^\\s*[A-Za-z][A-Za-z0-9+.-]*://", x)
 
   # The query before the user information: a password in the query may
@@ -123,6 +140,7 @@ mask_connection_string <- function(x) {
 #' @returns `x` with `***` in place of each password found.
 #' @noRd
 mask_passwords_in_text <- function(x) {
+  x <- as_valid_utf8(x)
   x <- gsub(
     sprintf("(?i)([?&]%s=)[^&\\s]*", secret_key),
     "\\1***", x, perl = TRUE
@@ -155,8 +173,9 @@ mask_in_text <- function(text, connection_string) {
   if (!exact) {
     return(mask_passwords_in_text(text))
   }
+  connection_string <- as_valid_utf8(connection_string)
   masked <- mask_connection_string(connection_string)
-  vapply(text, function(one) {
+  vapply(as_valid_utf8(text), function(one) {
     if (is.na(one)) {
       return(one)
     }
