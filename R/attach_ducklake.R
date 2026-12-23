@@ -828,7 +828,7 @@ build_attach_sql <- function(ducklake_name, lake_path, backend,
   options <- character()
   
   if (!is.null(lake_path)) {
-    options <- c(options, sprintf("DATA_PATH '%s'", lake_path))
+    options <- c(options, sprintf("DATA_PATH %s", quote_sql(lake_path)))
   }
   
   if (read_only) {
@@ -903,8 +903,8 @@ build_attach_sql <- function(ducklake_name, lake_path, backend,
 
   if (length(options) > 0) {
     options_str <- paste(options, collapse = ", ")
-    sprintf("ATTACH '%s' AS %s (%s);", connection_string, ducklake_name, options_str)
+    sprintf("ATTACH %s AS %s (%s);", quote_sql(connection_string), ducklake_name, options_str)
   } else {
-    sprintf("ATTACH '%s' AS %s;", connection_string, ducklake_name)
+    sprintf("ATTACH %s AS %s;", quote_sql(connection_string), ducklake_name)
   }
 }

@@ -426,3 +426,42 @@ test_that("an error from the ATTACH of a local catalog is raised as DuckDB gave 
   msg <- conditionMessage(e)
   expect_match(msg, text, fixed = TRUE)
 })
+
+test_that("build_attach_sql() escapes single quotes in the connection string and the data path", {
+  expect_equal(
+    build_attach_sql(
+      "lk", "/lakes/o'brien", "postgres",
+      "host=h user=u password='two words' dbname=d",
+      read_only = FALSE
+    ),
+    "ATTACH 'ducklake:postgres:host=h user=u password=''two words'' dbname=d' AS lk (DATA_PATH '/lakes/o''brien');"
+  )
+  expect_equal(
+    build_attach_sql("lk", "/lakes/o'brien", "duckdb", NULL, read_only = FALSE),
+    "ATTACH 'ducklake:/lakes/o''brien/lk.ducklake' AS lk (DATA_PATH '/lakes/o''brien');"
+  )
+  expect_equal(
+    build_attach_sql("lk", "/lakes/data", "sqlite", "/lakes/it's.sqlite", read_only = FALSE),
+    "ATTACH 'ducklake:sqlite:/lakes/it''s.sqlite' AS lk (DATA_PATH '/lakes/data');"
+  )
+})
+
+test_that("a lake under a path that holds a single quote attaches and round-trips", {
+  skip_if_no_ducklake()
+  skip_if_not_installed("dplyr")
+  root <- tempfile("quoted_path_")
+  lake_dir <- file.path(root, "o'brien")
+  on.exit({
+    detach_ducklake("quoted_lake")
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+
+  # Past the inlining limit, so a Parquet file is written under the path
+  attach_ducklake("quoted_lake", lake_path = lake_dir, data_inlining_row_limit = 0)
+  create_table(mtcars, "cars")
+  expect_length(list.files(lake_dir, pattern = "\\.parquet$", recursive = TRUE), 1)
+
+  detach_ducklake("quoted_lake")
+  attach_ducklake("quoted_lake", lake_path = lake_dir, create = FALSE)
+  expect_equal(nrow(dplyr::collect(get_ducklake_table("cars"))), nrow(mtcars))
+})
