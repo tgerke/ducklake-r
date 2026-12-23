@@ -106,6 +106,13 @@ test_that("an explicit layout on replace wins for its piece and leaves the rest"
   )
   expect_equal(get_table_partitions("layout")$column_name, "id")
 
+  # An explicit sort order replaces the carried one and leaves the keys
+  suppressMessages(create_table(df, "layout", replace = TRUE, sort_by = "v DESC"))
+  sorting <- get_table_sorting("layout")
+  expect_equal(sorting$expression, "v")
+  expect_equal(sorting$sort_direction, "DESC")
+  expect_equal(get_table_partitions("layout")$column_name, "id")
+
   # An explicit key on a column the new table lacks is not filtered away:
   # the rewrite fails and rolls back
   expect_error(
@@ -144,6 +151,17 @@ test_that("labels governs both outcomes of create_table(replace = TRUE)", {
   suppressMessages(create_table(df, "lab", replace = TRUE))
   comments <- get_table_comments("lab")
   expect_equal(comments$comment[order(comments$column_name)], c("Row id", "Value"))
+
+  # A lazy source's comments stay behind as well when labels = FALSE
+  other <- data.frame(id = 1:2, v = c(1, 2))
+  attr(other$v, "label") <- "Other value"
+  suppressMessages(create_table(other, "lab_source"))
+  suppressMessages(
+    create_table(get_ducklake_table("lab_source"), "lab", replace = TRUE, labels = FALSE)
+  )
+  comments <- get_table_comments("lab")
+  expect_equal(comments$comment[order(comments$column_name)], c("Row id", "Value"))
+  expect_equal(nrow(dplyr::collect(get_ducklake_table("lab"))), 2)
 })
 
 test_that("create_table(replace = TRUE) joins a transaction and rewrites inside DuckDB", {
@@ -271,6 +289,23 @@ test_that("replace_table() refuses a missing table and points at create_table(re
   expect_error(replace_table(data.frame(id = 1), "nope"), "does not exist")
   expect_error(replace_table(data.frame(id = 1), "nope"), "create_table")
   expect_false("nope" %in% list_ducklake_tables()$table_name)
+})
+
+test_that("a source that is not a table, a data frame, or a path is refused", {
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("dplyr")
+
+  lake <- create_temp_ducklake()
+  on.exit(cleanup_temp_ducklake(lake), add = TRUE)
+
+  suppressMessages(create_table(data.frame(id = 1:3), "typed"))
+  expect_error(replace_table(42, "typed"), "lazy table, a data frame, or a character string")
+  expect_error(
+    create_table(42, "typed", replace = TRUE),
+    "lazy table, a data frame, or a character string"
+  )
+  expect_equal(nrow(dplyr::collect(get_ducklake_table("typed"))), 3)
+  expect_length(temp_objects(lake$conn), 0)
 })
 
 test_that("restore_table_version() brings a dropped table back", {
