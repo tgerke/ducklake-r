@@ -915,39 +915,65 @@
   and a negative `DATA_INLINING_ROW_LIMIT`.
 - **A password in a catalog connection string is masked in what the
   package shows** (2026-12-23; Travis approved the plan, with the error
-  handling and the quoting fix in it). `mask_connection_string()` puts
-  `***` in place of each password in a whole connection string, and
-  takes too much sooner than too little, because the string of a failed
-  `ATTACH` is often one libpq could not parse. In a URI, a string that
-  starts with a scheme, the password is everything from the first colon
-  after `://` to the last `@`, and the value of a query parameter whose
-  key contains `pass`, `pwd`, `secret`, or `token` runs to the next `&`.
-  The query is masked first, since a password there may hold an `@`. In
-  a keyword string the value of such a key may be bare, in single quotes
-  (libpq), or in double quotes (the mysql extension); a quote that is
-  never closed masks to the end, and a value runs to the next `key =`,
-  so the words after an unquoted password count as part of it.
-  `mask_passwords_in_text()` is the same search for free text, where a
-  value stops at the next space.
+  handling and the quoting fix in it; the rule for whole strings below
+  is stricter than the one he approved, which went by key name, and came
+  out of a review described further down). The code is in
+  `R/connection_string_masking.R`. `mask_connection_string()` puts `***`
+  in place of each password in a whole connection string, and takes too
+  much sooner than too little, because the string of a failed `ATTACH` is
+  often one libpq could not parse. A value is shown only when its key is
+  one of `known_settings`: the 51 keywords the libpq in the postgres
+  extension accepts (probed one by one against 127.0.0.1 port 1, where
+  an unknown one comes back as "invalid connection option") and those of
+  the mysql extension, without `password`, `passwd`, `sslpassword`,
+  `oauth_client_secret`, `scram_client_key`, `scram_server_key`, and
+  `passfile`. Every other value is masked, so a mistyped `pasword=` is,
+  and a word that is no `key=value` pair (`password:x`) goes whole unless
+  the string starts with it (`quack:` and an address, a `postgres:`
+  prefix). A value may be bare, in single quotes (libpq), or in double
+  quotes (the mysql extension); a quote that is never closed masks to
+  the end, and a value runs to the next `key =`, so the words after an
+  unquoted password count as part of it. A string is a URI when `://`
+  comes before any `=`. There the user information is masked first, as
+  libpq reads it (to the first `@` before any slash); then the query, by
+  the same known settings, where a key is whatever stands between `[?&]`
+  and `=`, since libpq drops spaces around it and decodes percent escapes
+  in it; then everything from the first colon to the last `@`, for a
+  password with a slash or an `@` in it. `mask_passwords_in_text()` is
+  the search for free text, the parts of a message outside an exact copy
+  of the string. There a value stops at the next space, and a key counts
+  when its name contains `pass`, `pwd`, `secret`, `token`, or `scram`
+  (in a query also `sig`, or a percent escape). It runs last over every
+  whole string too.
   `register_lake()` stores the masked form for every catalog that is not
   a local file (`is_local_catalog()`: a `duckdb` or `sqlite` backend
-  whose string has no URI scheme), so `get_ducklake_info()$catalog` shows
+  whose string has no URI scheme and no server's prefix; DuckLake reads
+  the catalog type from a `postgres:`, `mysql:`, `quack:`, or `md:`
+  prefix and connects to that server whatever `backend` says, confirmed
+  for `postgres:` under the default backend), so `get_ducklake_info()$catalog` shows
   it and the package holds no copy of the password once the attach
   returns. A local path is kept as given, because `backup_ducklake()`
   copies the catalog from it. Nothing else reads the stored string, and
   no test, vignette, or README passes `$catalog` back in. For the same
   catalogs `attach_ducklake()` catches the error from its `ATTACH` and
-  raises it again through `mask_attach_error()`: in every text field
-  each exact copy of the string is replaced by its masked form and the
-  text in between is masked by pattern (`mask_in_text()`), a parent error
-  is treated the same way, and the backtrace is dropped. The attach of a
-  local catalog file is not wrapped, so its errors are DuckDB's own,
-  backtrace included. The package's own messages were read for the
-  string as well: the refusal of a writable catalog on object storage
-  ("The catalog would live at ...") masks a password in the URL, and
-  the other three that print a catalog path can only hold a local one
-  or the registry's masked form. Masked and not dropped, because a
-  string without its password looks complete and usable.
+  raises it again through `mask_attach_error()`: in every piece of text
+  in the condition, at any depth, each exact copy of the string is
+  replaced by its masked form and the text in between is masked by
+  pattern (`mask_in_text()`), a parent error included, and the backtrace
+  is dropped. The attach of a local catalog file is not wrapped, so its
+  errors are DuckDB's own, backtrace included. The package's own
+  messages were read for the string as well. The refusal of a writable
+  catalog on object storage ("The catalog would live at ...") masks a
+  password in the URL. The warning from a failed creation label ("Could
+  not label the lake's creation snapshot: ...") quotes DuckDB's error,
+  which on a server catalog can quote the string, so `attach_ducklake()`
+  hands the string to `label_creation_snapshot()` and the warning is
+  masked. The other three messages that print a catalog path can only
+  hold a local one or the registry's masked form. Masked and not
+  dropped, because a string without its password looks complete and
+  usable. If the regex engine gives up (PCRE's match limit, past about
+  five million characters in one value), `gsub()` warns and returns its
+  input, so `mask_or_hide()` returns `***` for the whole text instead.
   Confirmed on duckdb-r 2.0.1 with DuckLake `08089b16dc`, with a made-up
   password and no server (127.0.0.1 port 1 refuses the connection). A
   failed connection prints the string twice: `Failed to attach DuckLake
@@ -985,18 +1011,54 @@
   postgres extension, whose connection error comes back masked; a lake
   under a directory named `o'brien` writes a Parquet file, lists it,
   backs up, and re-attaches; and a SQLite catalog at `it's.sqlite` works.
-  A connection string with bytes that are not valid in its encoding (a
-  password read from a latin1 file as if it were UTF-8, say) is refused
-  at the top of `attach_ducklake()`, by an error that does not quote it.
-  Confirmed on duckdb 2.0.1: DuckDB refuses every statement that holds
-  such a byte ("Invalid UTF-8 in query (byte sequence mismatch)"), so the
-  string could never attach, and R's regex functions warn about one with
-  the whole string in the warning (`unable to translate 'host=h
-  password=sek<ff>rit' to a wide string`). `is_remote_path()` raised
-  that warning on every such call before this change, and `quote_sql()`
-  and the masking would have added to it. `as_valid_utf8()` gives the
-  masking functions the same protection for a string that reaches them
-  another way.
+  The lake's name goes through `quote_ident()` in the `ATTACH` (the
+  `alias` argument of `build_attach_sql()`), which quotes a reserved
+  word and leaves any other name bare, so no statement that worked
+  before changes. Bare, a reserved word (`primary`, `left`, `order`) was
+  a parser error, and DuckDB's parser error quotes the stretch of the
+  statement around the fault: with the quotes of the string doubled in
+  the statement, that excerpt held no exact copy of it, and a quoted
+  password showed whole (`password=***two words''`). With a short
+  `lake_path` the excerpt also reached `META_ENCRYPTION_KEY`. No other
+  `ATTACH` error was found that quotes the statement. Confirmed with the
+  name quoted: lakes named `primary`, `left`, and `order` attach, take
+  tables, read, time travel, back up, and attach again. One thing they
+  cannot do: `commit_transaction()` writes the name bare in `CALL
+  <name>.set_commit_message(...)`, so the author and the commit message
+  are dropped with a warning. That was left for a change of its own.
+  A connection string, a `meta_encryption_key`, or a `quack_token` with
+  bytes that are not valid in its encoding (a password read from a
+  latin1 file as if it were UTF-8, say) is refused at the top of
+  `attach_ducklake()` by `check_valid_text()`, whose error does not
+  quote the value. Confirmed on duckdb 2.0.1: DuckDB refuses every
+  statement that holds such a byte ("Invalid UTF-8 in query (byte
+  sequence mismatch)"), so the call could never attach, and R's regex
+  functions warn about such a string with the whole of it in the warning
+  (`unable to translate 'host=h password=sek<ff>rit' to a wide string`).
+  On `main`, `is_remote_path()` raised that warning for a connection
+  string and `quote_sql()` for the key and the token. `as_valid_utf8()`
+  gives the masking functions the same protection for a string that
+  reaches them another way.
+  The first version of the masking went by key name alone, and an
+  independent review (a subagent with parsers for libpq's two syntaxes,
+  checked against libpq itself, and 30,000 fuzzed strings of each kind)
+  found strings that libpq accepts and that kept the password. In a
+  URI's query: spaces around the key (`?password =x`), a percent-encoded
+  key (`?pass%77ord=x`), and a hyphenated one in a signed link
+  (`?X-Amz-Security-Token=x`). A password that read like a query
+  parameter (`u:Tr0ub4dor&secret=3@host`), because the query was masked
+  before the user information and took the `@` with it. libpq 18's
+  `scram_client_key`. An earlier value that ended in a key-shaped word
+  (`application_name=token= password='a b'`). It also found the mistyped
+  key, which is what moved the rule from key names to known settings: a
+  typo in `password=` is the string libpq refuses with "invalid
+  connection option", and DuckLake quotes the whole string in that
+  error, so the typo that causes the error printed the password. And it
+  found the `postgres:` string under the default backend, the label
+  warning, the key and the token with invalid bytes, the reserved-word
+  excerpt, and a search that took seconds on a few thousand word
+  characters with an `=` after them (a lookbehind in front of the key
+  fixed that). Each has a test.
   Read and not run, because the mysql extension is not installed here
   (`src/mysql_utils.cpp` on main): it takes `password` or `passwd`,
   double-quoted values with `\\` and `\"`, reads `MYSQL_PWD` when the
@@ -1023,18 +1085,16 @@
   the message that occurs in the string but not in its masked form. It
   would catch those four, and it can give away that a known word, a host
   name supplied by `PGHOST` say, is part of the password.
-  Two costs of the rules. They go by key name, so libpq's `passfile`,
-  which is a path, is masked too. And a URI with a port, no password,
-  and an `@` further on (`postgresql://host:5432/db?application_name=me@work`)
-  shows as `postgresql://host:***@work`, the price of masking a password
-  that holds a slash or an `@`.
-  Still open: a lake name that is a reserved word (`left`) is a parser
-  error whose excerpt quotes the statement. The pattern masks a
-  `password=` it can see there, but the excerpt can begin inside the
-  value, and with a short `lake_path` it reaches `META_ENCRYPTION_KEY` or
-  `META_TOKEN`. Quoting the alias in the `ATTACH` is the fix and was left
-  for a change of its own.
-  Rejected: an allowlist of keys to show, which hides harmless settings;
+  Three costs of the rules. libpq's `passfile`, which is a path, is
+  masked, as the rule Travis approved had it. A setting the list does
+  not know shows as `***`: one a later libpq adds, or every parameter of
+  a signed link to a catalog file (`?X-Amz-Expires=***`). And a URI with
+  a port, no password, and an `@` further on
+  (`postgresql://host:5432/db?application_name=me@work`) shows as
+  `postgresql://host:***@work`, the price of masking a password that
+  holds a slash or an `@`.
+  Rejected: showing only a handful of keys (host, port, dbname, user),
+  which hides harmless settings that the longer list shows;
   replacing the password's value wherever it occurs in a message, since a
   short or common password would blank unrelated words and so give
   itself away; an argument to turn the masking off, when nothing reads

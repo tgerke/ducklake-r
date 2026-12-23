@@ -52,12 +52,16 @@
   as given. An error from the `ATTACH` in `attach_ducklake()` is raised
   with the same masking: DuckLake and the catalog database's extension
   quote the whole string when a connection fails, so a PostgreSQL server
-  that could not be reached printed the password twice. A connection
-  string or `lake_path` that holds a single quote, such as the libpq form
-  `password='two words'`, now attaches, where it was a parser error that
-  quoted the statement. A connection string with bytes that are not valid
-  text is refused before anything can print it; DuckDB never accepted
-  one. DuckDB itself still lists the string as given in
+  that could not be reached printed the password twice. Every value in
+  the string is masked except those of settings known to hold no secret
+  (`host`, `port`, `dbname`, `user`, `sslmode`, and the like), so a
+  mistyped `pasword=` is covered. Three things were parser errors that
+  showed the statement, and now attach: a single quote in the connection
+  string (the libpq form `password='two words'`), one in `lake_path`, and
+  a lake name that is a reserved word, such as `primary`. A connection
+  string, `meta_encryption_key`, or `quack_token` with bytes that are not
+  valid text is refused before anything can print it; DuckDB never
+  accepted one. DuckDB itself still lists the string as given in
   `duckdb_databases()`, so a DuckDB secret remains the way to keep a
   password out of a session.
 
