@@ -704,6 +704,72 @@ test_that("build_attach_sql() escapes single quotes in the connection string and
   )
 })
 
+test_that("a lake name that is a reserved word is quoted in the ATTACH", {
+  skip_if_not_installed("duckdb")
+  # Written bare, the name is a parser error, and DuckDB's parser error
+  # quotes the statement: the excerpt showed a quoted password in full
+  expect_equal(
+    build_attach_sql("primary", "/lakes/x", "duckdb", NULL, read_only = FALSE, alias = "\"primary\""),
+    "ATTACH 'ducklake:/lakes/x/primary.ducklake' AS \"primary\" (DATA_PATH '/lakes/x');"
+  )
+
+  lake_dir <- tempfile("reserved_name_")
+  on.exit({
+    unregister_lake("primary")
+    unregister_lake("trial")
+    unlink(lake_dir, recursive = TRUE)
+  }, add = TRUE)
+  statements <- character()
+  local_mocked_bindings(
+    ensure_extensions = function(...) invisible(NULL),
+    db_execute = function(sql, ...) {
+      statements <<- c(statements, sql)
+      invisible(0)
+    },
+    check_catalog_format = function(...) invisible("1.1"),
+    label_creation_snapshot = function(...) invisible(TRUE)
+  )
+  attach_for <- function(name) {
+    statements <<- character()
+    attach_ducklake(
+      name,
+      lake_path = lake_dir, backend = "postgres",
+      catalog_connection_string = "host=h user=u password='two words' dbname=d",
+      ducklake_version = "1.1"
+    )
+    grep("^ATTACH", statements, value = TRUE)
+  }
+
+  expect_equal(
+    attach_for("primary"),
+    sprintf(
+      "ATTACH 'ducklake:postgres:host=h user=u password=''two words'' dbname=d' AS \"primary\" (DATA_PATH '%s', DUCKLAKE_VERSION '1.1');",
+      normalize_lake_path(lake_dir)
+    )
+  )
+  # Any other name is written as it was
+  expect_match(attach_for("trial"), "' AS trial (DATA_PATH", fixed = TRUE)
+})
+
+test_that("a lake named with a reserved word attaches and round-trips", {
+  skip_if_no_ducklake()
+  skip_if_not_installed("dplyr")
+  lake_dir <- tempfile("reserved_lake_")
+  on.exit({
+    detach_ducklake("primary")
+    unlink(lake_dir, recursive = TRUE)
+  }, add = TRUE)
+
+  attach_ducklake("primary", lake_path = lake_dir)
+  create_table(mtcars, "cars")
+  expect_equal(get_ducklake_info()$ducklake_name, "primary")
+  expect_equal(nrow(dplyr::collect(get_ducklake_table("cars"))), nrow(mtcars))
+
+  detach_ducklake("primary")
+  attach_ducklake("primary", lake_path = lake_dir, create = FALSE)
+  expect_equal(nrow(dplyr::collect(get_ducklake_table("cars"))), nrow(mtcars))
+})
+
 test_that("a lake under a path that holds a single quote attaches and round-trips", {
   skip_if_no_ducklake()
   skip_if_not_installed("dplyr")

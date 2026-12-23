@@ -594,7 +594,8 @@ attach_ducklake <- function(ducklake_name, lake_path,
                                   create,
                                   metadata_schema,
                                   ducklake_version = ducklake_version,
-                                  quack_token = quack_token)
+                                  quack_token = quack_token,
+                                  alias = quote_ident(ducklake_name, conn))
   # DuckLake and the catalog database's extension quote the connection
   # string in their errors, a password in it included. The path of a local
   # catalog file is no secret, and its errors are left as DuckDB gives them.
@@ -784,6 +785,10 @@ ensure_extensions <- function(backend, encrypted = FALSE, remote = FALSE) {
 #' @param ducklake_version Optional catalog format version for
 #'   DUCKLAKE_VERSION, `"1.0"` or `"1.1"`
 #' @param quack_token Optional token for META_TOKEN (`"quack"` backend)
+#' @param alias The lake's name as it is written after `AS`. A name that is
+#'   a reserved word (`primary`, `left`) has to be quoted there, or the
+#'   statement is a parser error, and DuckDB's parser error quotes the
+#'   statement, the connection string and the encryption key with it.
 #'
 #' @returns A SQL ATTACH statement string
 #' @keywords internal
@@ -799,7 +804,8 @@ build_attach_sql <- function(ducklake_name, lake_path, backend,
                               create = TRUE,
                               metadata_schema = NULL,
                               ducklake_version = NULL,
-                              quack_token = NULL) {
+                              quack_token = NULL,
+                              alias = ducklake_name) {
   connection_string <- switch(backend,
     duckdb = {
       ducklake_path <- if (!is.null(catalog_connection_string)) {
@@ -893,8 +899,8 @@ build_attach_sql <- function(ducklake_name, lake_path, backend,
 
   if (length(options) > 0) {
     options_str <- paste(options, collapse = ", ")
-    sprintf("ATTACH %s AS %s (%s);", quote_sql(connection_string), ducklake_name, options_str)
+    sprintf("ATTACH %s AS %s (%s);", quote_sql(connection_string), alias, options_str)
   } else {
-    sprintf("ATTACH %s AS %s;", quote_sql(connection_string), ducklake_name)
+    sprintf("ATTACH %s AS %s;", quote_sql(connection_string), alias)
   }
 }

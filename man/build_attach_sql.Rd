@@ -20,7 +20,8 @@ build_attach_sql(
   create = TRUE,
   metadata_schema = NULL,
   ducklake_version = NULL,
-  quack_token = NULL
+  quack_token = NULL,
+  alias = ducklake_name
 )
 }
 \arguments{
@@ -57,6 +58,11 @@ the duckdb backend, an optional path for the catalog file}
 DUCKLAKE_VERSION, \code{"1.0"} or \code{"1.1"}}
 
 \item{quack_token}{Optional token for META_TOKEN (\code{"quack"} backend)}
+
+\item{alias}{The lake's name as it is written after \code{AS}. A name that is
+a reserved word (\code{primary}, \code{left}) has to be quoted there, or the
+statement is a parser error, and DuckDB's parser error quotes the
+statement, the connection string and the encryption key with it.}
 }
 \value{
 A SQL ATTACH statement string
