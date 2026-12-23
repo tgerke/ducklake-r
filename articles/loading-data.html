@@ -84,9 +84,10 @@
 <p><code><a href="../reference/create_table.html">create_table()</a></code> is the one entry point for data that is
 not in the lake yet. It accepts a data frame, a path to a file, a URL,
 or a lazy table, and in every case the result is a new table and a new
-snapshot. The recipes below start with the everyday cases and end with
-the migration paths: registering Parquet files that already exist, and
-copying whole databases in from DuckDB or Iceberg.</p>
+snapshot, or with <code>replace = TRUE</code> a rewritten table and a
+new snapshot. The recipes below start with the everyday cases and end
+with the migration paths: registering Parquet files that already exist,
+and copying whole databases in from DuckDB or Iceberg.</p>
 <p>Each load here is wrapped in <code><a href="../reference/with_transaction.html">with_transaction()</a></code> so that
 the snapshot carries an author and a message. <a href="ducklake.html">Getting Started</a> explains why.</p>
 <div class="section level2">
@@ -134,7 +135,7 @@ JSON files all load with the same call:</p>
 <span></span>
 <span><span class="fu"><a href="../reference/get_ducklake_table.html">get_ducklake_table</a></span><span class="op">(</span><span class="st">"iris_sample"</span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A query:  ?? x 5</span></span></span>
-<span><span class="co">#&gt; <span style="color: #949494;"># Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpNDMzM9/ducklake/ducklake278c3d3cd0ed.duckdb]</span></span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/RtmpSzyHQa/ducklake/ducklake26b97441dcfb.duckdb]</span></span></span>
 <span><span class="co">#&gt;   Sepal.Length Sepal.Width Petal.Length Petal.Width Species</span></span>
 <span><span class="co">#&gt;          <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>  </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>          5.1         3.5          1.4         0.2 setosa </span></span>
@@ -188,6 +189,21 @@ the columns into the new table:</p>
 <span><span class="co">#&gt; Committed snapshot 5 (Data Analyst): Four-cylinder subset</span></span></code></pre></div>
 <p>This is the shape of a medallion pipeline: each layer is a query on
 the layer before it, written straight into the lake.</p>
+<p>A pipeline script runs more than once. With
+<code>replace = TRUE</code> the same call creates the table on the first
+run and rewrites it on every later one, carrying over the comments,
+keys, and options the table has picked up since, so a layer is one call
+whether or not it exists yet:</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/with_transaction.html">with_transaction</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="../reference/get_ducklake_table.html">get_ducklake_table</a></span><span class="op">(</span><span class="st">"cars"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>    <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">cyl</span> <span class="op">==</span> <span class="fl">4</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>    <span class="fu"><a href="https://dplyr.tidyverse.org/reference/select.html" class="external-link">select</a></span><span class="op">(</span><span class="va">mpg</span>, <span class="va">cyl</span>, <span class="va">hp</span>, <span class="va">wt</span>, <span class="va">qsec</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>    <span class="fu"><a href="../reference/create_table.html">create_table</a></span><span class="op">(</span><span class="st">"small_cars"</span>, replace <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
+<span>  author <span class="op">=</span> <span class="st">"Data Analyst"</span>,</span>
+<span>  commit_message <span class="op">=</span> <span class="st">"Four-cylinder subset, with qsec"</span></span>
+<span><span class="op">)</span></span>
+<span><span class="co">#&gt; Committed snapshot 6 (Data Analyst): Four-cylinder subset, with qsec</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="put-tables-in-schemas">Put tables in schemas<a class="anchor" aria-label="anchor" href="#put-tables-in-schemas"></a>
@@ -196,7 +212,7 @@ the layer before it, written straight into the lake.</p>
 (<code>bronze</code>, <code>silver</code>, <code>gold</code>) or one
 area per study, and every function that takes a table name accepts
 <code>"schema.table"</code>:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/with_transaction.html">with_transaction</a></span><span class="op">(</span><span class="op">{</span></span>
 <span>  <span class="fu"><a href="../reference/create_schema.html">create_schema</a></span><span class="op">(</span><span class="st">"staging"</span><span class="op">)</span></span>
 <span>  <span class="fu"><a href="../reference/create_table.html">create_table</a></span><span class="op">(</span><span class="va">mtcars</span>, <span class="st">"staging.cars_raw"</span><span class="op">)</span></span>
@@ -205,12 +221,12 @@ area per study, and every function that takes a table name accepts
 <span>  commit_message <span class="op">=</span> <span class="st">"Stage the raw car data"</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt; Created schema <span style="color: #0000BB;">"staging"</span>.</span></span>
-<span><span class="co">#&gt; Committed snapshot 6 (Data Engineer): Stage the raw car data</span></span>
+<span><span class="co">#&gt; Committed snapshot 7 (Data Engineer): Stage the raw car data</span></span>
 <span></span>
 <span><span class="fu"><a href="../reference/get_ducklake_table.html">get_ducklake_table</a></span><span class="op">(</span><span class="st">"staging.cars_raw"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/count.html" class="external-link">count</a></span><span class="op">(</span><span class="va">cyl</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A query:  ?? x 2</span></span></span>
-<span><span class="co">#&gt; <span style="color: #949494;"># Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpNDMzM9/ducklake/ducklake278c3d3cd0ed.duckdb]</span></span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/RtmpSzyHQa/ducklake/ducklake26b97441dcfb.duckdb]</span></span></span>
 <span><span class="co">#&gt;     cyl     n</span></span>
 <span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>     4    11</span></span>
@@ -234,7 +250,7 @@ path, so a <code>cars_raw</code> in <code>staging</code> and one in
 <code>staging.imports</code> stay apart. Comments and variable labels
 reach a table one level deep and no deeper, a limit of DuckDB’s
 <code>COMMENT ON</code> statement rather than of DuckLake.</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/create_schema.html">create_schema</a></span><span class="op">(</span><span class="st">"staging.imports"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Created schema <span style="color: #0000BB;">"staging.imports"</span>.</span></span>
 <span><span class="fu"><a href="../reference/create_table.html">create_table</a></span><span class="op">(</span><span class="va">mtcars</span>, <span class="st">"staging.imports.cars_raw"</span><span class="op">)</span></span>
@@ -259,7 +275,7 @@ Parquet extracts. The target table can already exist with a compatible
 schema, or <code>create = TRUE</code> creates it from the Parquet
 schema. The lake takes ownership of the files, and later compaction may
 rewrite or delete them.</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/add_data_files.html">add_data_files</a></span><span class="op">(</span></span>
 <span>  <span class="st">"readings"</span>,</span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"extracts/jan.parquet"</span>, <span class="st">"extracts/feb.parquet"</span><span class="op">)</span>,</span>
@@ -275,7 +291,7 @@ rewrite or delete them.</p>
 <p>A DuckDB database file moves into the lake with one statement: attach
 it read-only and copy every schema and table across. The copy lands as a
 single snapshot.</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">legacy_db</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">vignette_temp_dir</span>, <span class="st">"legacy.duckdb"</span><span class="op">)</span></span>
 <span><span class="va">legacy</span> <span class="op">&lt;-</span> <span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span><span class="fu">duckdb</span><span class="fu">::</span><span class="fu"><a href="https://r.duckdb.org/reference/duckdb.html" class="external-link">duckdb</a></span><span class="op">(</span>dbdir <span class="op">=</span> <span class="va">legacy_db</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbWriteTable.html" class="external-link">dbWriteTable</a></span><span class="op">(</span></span>
@@ -311,7 +327,7 @@ those cases: <a href="https://ducklake.select/docs/stable/duckdb/migrations/duck
 <code>COPY FROM DATABASE</code> moves tables in either direction.
 Copying into Iceberg needs the schemas to exist there first, and the
 copy adds tables rather than replacing them.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbExecute.html" class="external-link">dbExecute</a></span><span class="op">(</span><span class="va">conn</span>, <span class="st">"INSTALL iceberg; LOAD iceberg;"</span><span class="op">)</span></span>
 <span><span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbExecute.html" class="external-link">dbExecute</a></span><span class="op">(</span><span class="va">conn</span>, <span class="st">"</span></span>
 <span><span class="st">  ATTACH '' AS iceberg_catalog (</span></span>
@@ -329,7 +345,7 @@ copy adds tables rather than replacing them.</p>
 <span><span class="co"># tables read as lake tables where they are</span></span>
 <span><span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbExecute.html" class="external-link">dbExecute</a></span><span class="op">(</span><span class="va">conn</span>, <span class="st">"COPY FROM DATABASE iceberg_catalog TO loading_lake;"</span><span class="op">)</span></span>
 <span><span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbExecute.html" class="external-link">dbExecute</a></span><span class="op">(</span><span class="va">conn</span>, <span class="st">"CALL iceberg_to_ducklake('iceberg_catalog', 'loading_lake');"</span><span class="op">)</span></span></code></pre></div>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/detach_ducklake.html">detach_ducklake</a></span><span class="op">(</span><span class="st">"loading_lake"</span><span class="op">)</span></span></code></pre></div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

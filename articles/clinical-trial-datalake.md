@@ -811,15 +811,15 @@ and message each one was given, from the lake’s creation on:
 list_table_snapshots() |>
   select(snapshot_id, snapshot_time, author, commit_message)
 #>   snapshot_id       snapshot_time                 author
-#> 1           0 2026-12-23 16:49:34           Data Manager
-#> 2           1 2026-12-23 16:49:34           Data Manager
-#> 3           2 2026-12-23 16:49:34           Data Manager
-#> 4           3 2026-12-23 16:49:35           Data Manager
-#> 5           4 2026-12-23 16:49:36 Statistical Programmer
-#> 6           5 2026-12-23 16:49:37 Statistical Programmer
-#> 7           6 2026-12-23 16:49:37           Statistician
-#> 8           7 2026-12-23 16:49:38 Statistical Programmer
-#> 9           8 2026-12-23 16:49:39           Data Manager
+#> 1           0 2026-12-23 17:17:54           Data Manager
+#> 2           1 2026-12-23 17:17:55           Data Manager
+#> 3           2 2026-12-23 17:17:55           Data Manager
+#> 4           3 2026-12-23 17:17:56           Data Manager
+#> 5           4 2026-12-23 17:17:58 Statistical Programmer
+#> 6           5 2026-12-23 17:17:59 Statistical Programmer
+#> 7           6 2026-12-23 17:17:59           Statistician
+#> 8           7 2026-12-23 17:18:00 Statistical Programmer
+#> 9           8 2026-12-23 17:18:01           Data Manager
 #>                                      commit_message
 #> 1                                       Create lake
 #> 2                          Create the lake's layers

@@ -88,8 +88,8 @@ rows_insert(
 
 # Files behind a table right now
 list_ducklake_files("cars")
-#>                                                                                                     data_file
-#> 1 /tmp/RtmpqhJZnh/listfiles_lake_1a112aedfc08/main/cars/ducklake-01a2a3ce-93de-7df0-85d5-63182bffdab2.parquet
+#>                                                                                                    data_file
+#> 1 /tmp/Rtmp415A57/listfiles_lake_1938f7c4571/main/cars/ducklake-01a2a3e8-7e41-7303-974d-1dc827d9ff94.parquet
 #>   data_file_size_bytes data_file_footer_size data_file_encryption_key
 #> 1                 3057                  1283                     NULL
 #>   delete_file delete_file_size_bytes delete_file_footer_size
@@ -100,8 +100,8 @@ list_ducklake_files("cars")
 # Files as of an earlier snapshot
 first <- min(list_table_snapshots("cars")$snapshot_id)
 list_ducklake_files("cars", snapshot_version = first)
-#>                                                                                                     data_file
-#> 1 /tmp/RtmpqhJZnh/listfiles_lake_1a112aedfc08/main/cars/ducklake-01a2a3ce-93de-7df0-85d5-63182bffdab2.parquet
+#>                                                                                                    data_file
+#> 1 /tmp/Rtmp415A57/listfiles_lake_1938f7c4571/main/cars/ducklake-01a2a3e8-7e41-7303-974d-1dc827d9ff94.parquet
 #>   data_file_size_bytes data_file_footer_size data_file_encryption_key
 #> 1                 3057                  1283                     NULL
 #>   delete_file delete_file_size_bytes delete_file_footer_size

@@ -48,7 +48,7 @@ get_ducklake_table("cars") |>
   select(mpg, cyl, hp, wt) |>
   head()
 #> # A query:  ?? x 4
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpczCv11/ducklake/ducklake28fa67f568ee.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/Rtmpv85Nzq/ducklake/ducklake282544a4835d.duckdb]
 #>     mpg   cyl    hp    wt
 #>   <dbl> <dbl> <dbl> <dbl>
 #> 1  21       6   110  2.62
@@ -77,7 +77,7 @@ get_ducklake_table("cars") |>
     avg_hp = mean(hp, na.rm = TRUE)
   )
 #> # A query:  ?? x 3
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpczCv11/ducklake/ducklake28fa67f568ee.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/Rtmpv85Nzq/ducklake/ducklake282544a4835d.duckdb]
 #>   n_cars avg_mpg avg_hp
 #>    <dbl>   <dbl>  <dbl>
 #> 1     32    20.1   147.
@@ -111,7 +111,7 @@ get_ducklake_table("cars") |>
     avg_hp = mean(hp, na.rm = TRUE)
   )
 #> # A query:  ?? x 3
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpczCv11/ducklake/ducklake28fa67f568ee.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/Rtmpv85Nzq/ducklake/ducklake282544a4835d.duckdb]
 #>   n_cars avg_mpg avg_hp
 #>    <dbl>   <dbl>  <dbl>
 #> 1     32    19.9   147.
@@ -149,7 +149,7 @@ get_ducklake_table("cars") |>
   count(efficiency_class) |>
   arrange(desc(n))
 #> # A query:    ?? x 2
-#> # Database:   DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpczCv11/ducklake/ducklake28fa67f568ee.duckdb]
+#> # Database:   DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/Rtmpv85Nzq/ducklake/ducklake282544a4835d.duckdb]
 #> # Ordered by: desc(n)
 #>   efficiency_class     n
 #>   <chr>            <dbl>
@@ -186,7 +186,7 @@ get_ducklake_table("cars") |>
   count(efficiency_class) |>
   arrange(desc(n))
 #> # A query:    ?? x 2
-#> # Database:   DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpczCv11/ducklake/ducklake28fa67f568ee.duckdb]
+#> # Database:   DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/Rtmpv85Nzq/ducklake/ducklake282544a4835d.duckdb]
 #> # Ordered by: desc(n)
 #>   efficiency_class     n
 #>   <chr>            <dbl>
@@ -208,10 +208,10 @@ functionality.
 snapshots <- list_table_snapshots("cars")
 snapshots
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-23 16:50:11              1
-#> 2           2 2026-12-23 16:50:11              1
-#> 3           3 2026-12-23 16:50:11              2
-#> 4           4 2026-12-23 16:50:12              2
+#> 1           1 2026-12-23 17:18:36              1
+#> 2           2 2026-12-23 17:18:37              1
+#> 3           3 2026-12-23 17:18:37              2
+#> 4           4 2026-12-23 17:18:38              2
 #>                                                                                 changes
 #> 1                                    tables_created, tables_inserted_into, main.cars, 1
 #> 2                                                  inlined_insert, inlined_delete, 1, 1
@@ -235,7 +235,7 @@ get_ducklake_table_version("cars", version = 2) |>
   select(mpg, cyl, hp, wt) |>
   head()
 #> # A query:  ?? x 4
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpczCv11/ducklake/ducklake28fa67f568ee.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/Rtmpv85Nzq/ducklake/ducklake282544a4835d.duckdb]
 #>     mpg   cyl    hp    wt
 #>   <dbl> <dbl> <dbl> <dbl>
 #> 1  21       6   110  2.62
@@ -257,7 +257,7 @@ get_ducklake_table_version("cars", version = 3) |>
   select(mpg, efficiency_class) |>
   count(efficiency_class)
 #> # A query:  ?? x 2
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpczCv11/ducklake/ducklake28fa67f568ee.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/Rtmpv85Nzq/ducklake/ducklake282544a4835d.duckdb]
 #>   efficiency_class     n
 #>   <chr>            <dbl>
 #> 1 High                 6
@@ -281,7 +281,7 @@ get_ducklake_table_asof("cars", version2_timestamp) |>
     avg_mpg = mean(mpg, na.rm = TRUE)
   )
 #> # A query:  ?? x 1
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpczCv11/ducklake/ducklake28fa67f568ee.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/Rtmpv85Nzq/ducklake/ducklake282544a4835d.duckdb]
 #>   avg_mpg
 #>     <dbl>
 #> 1    19.9
@@ -362,11 +362,11 @@ call:
 
 list_table_snapshots("cars")
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-23 16:50:11              1
-#> 2           2 2026-12-23 16:50:11              1
-#> 3           3 2026-12-23 16:50:11              2
-#> 4           4 2026-12-23 16:50:12              2
-#> 5           5 2026-12-23 16:50:12              3
+#> 1           1 2026-12-23 17:18:36              1
+#> 2           2 2026-12-23 17:18:37              1
+#> 3           3 2026-12-23 17:18:37              2
+#> 4           4 2026-12-23 17:18:38              2
+#> 5           5 2026-12-23 17:18:38              3
 #>                                                                                 changes
 #> 1                                    tables_created, tables_inserted_into, main.cars, 1
 #> 2                                                  inlined_insert, inlined_delete, 1, 1
@@ -458,11 +458,11 @@ snapshot_history <- list_table_snapshots("cars")
 snapshot_history |>
   select(snapshot_id, snapshot_time, author, commit_message)
 #>   snapshot_id       snapshot_time         author
-#> 1           1 2026-12-23 16:50:11  Data Engineer
-#> 2           2 2026-12-23 16:50:11   Data Analyst
-#> 3           3 2026-12-23 16:50:11   Data Analyst
-#> 4           4 2026-12-23 16:50:12 Senior Analyst
-#> 5           5 2026-12-23 16:50:12 Senior Analyst
+#> 1           1 2026-12-23 17:18:36  Data Engineer
+#> 2           2 2026-12-23 17:18:37   Data Analyst
+#> 3           3 2026-12-23 17:18:37   Data Analyst
+#> 4           4 2026-12-23 17:18:38 Senior Analyst
+#> 5           5 2026-12-23 17:18:38 Senior Analyst
 #>                                 commit_message
 #> 1               Initial load of mtcars dataset
 #> 2     Adjust MPG for high-performance vehicles
@@ -489,12 +489,12 @@ all_snapshots |>
   select(snapshot_id, snapshot_time, changes) |>
   head(10)
 #>   snapshot_id       snapshot_time
-#> 1           0 2026-12-23 16:50:11
-#> 2           1 2026-12-23 16:50:11
-#> 3           2 2026-12-23 16:50:11
-#> 4           3 2026-12-23 16:50:11
-#> 5           4 2026-12-23 16:50:12
-#> 6           5 2026-12-23 16:50:12
+#> 1           0 2026-12-23 17:18:36
+#> 2           1 2026-12-23 17:18:36
+#> 3           2 2026-12-23 17:18:37
+#> 4           3 2026-12-23 17:18:37
+#> 5           4 2026-12-23 17:18:38
+#> 6           5 2026-12-23 17:18:38
 #>                                                                                 changes
 #> 1                                                                 schemas_created, main
 #> 2                                    tables_created, tables_inserted_into, main.cars, 1

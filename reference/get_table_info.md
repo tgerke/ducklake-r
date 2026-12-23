@@ -79,14 +79,14 @@ create_table(mtcars, "cars")
 # File statistics for every table in the lake
 get_table_info()
 #>   table_name schema_id table_id                           table_uuid file_count
-#> 1       cars         0        1 01a2a3ce-8eda-7cd9-95f5-f054c7a724f4          1
+#> 1       cars         0        1 01a2a3e8-78a8-75e6-a7e1-9a07e2eeeff7          1
 #>   file_size_bytes delete_file_count delete_file_size_bytes schema_name
 #> 1            3057                 0                      0        main
 
 # Just one table
 get_table_info("cars")
 #>   table_name schema_id table_id                           table_uuid file_count
-#> 1       cars         0        1 01a2a3ce-8eda-7cd9-95f5-f054c7a724f4          1
+#> 1       cars         0        1 01a2a3e8-78a8-75e6-a7e1-9a07e2eeeff7          1
 #>   file_size_bytes delete_file_count delete_file_size_bytes schema_name
 #> 1            3057                 0                      0        main
 

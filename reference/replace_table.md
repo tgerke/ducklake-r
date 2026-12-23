@@ -12,11 +12,18 @@ replace_table(.data, table_name, .quiet = TRUE)
 
 - .data:
 
-  A dplyr query object (tbl_lazy) with transformations
+  The new contents: a dplyr pipeline (a lazy table), a data frame, or a
+  file path or URL, anything
+  [`create_table()`](https://tgerke.github.io/ducklake-r/reference/create_table.md)
+  loads.
 
 - table_name:
 
-  Table name to replace
+  The table to replace. It must exist: a name that matches nothing, or
+  that names a view, is refused. For a call that creates the table when
+  it is missing and replaces it otherwise, see
+  [`create_table()`](https://tgerke.github.io/ducklake-r/reference/create_table.md)
+  with `replace = TRUE`.
 
 - .quiet:
 
@@ -33,8 +40,8 @@ new versioned snapshot. A dplyr pipeline on the package's connection
 runs inside DuckDB: its result is materialized in DuckDB's temporary
 storage (the query may read the table being replaced), the table is
 dropped and recreated from it, and the metadata DuckLake keeps against
-the table is put back. No rows pass through R. A data frame, or a lazy
-table on another connection, is loaded the way
+the table is put back. No rows pass through R. A data frame, a lazy
+table on another connection, or a file is loaded the way
 [`create_table()`](https://tgerke.github.io/ducklake-r/reference/create_table.md)
 loads it.
 
@@ -74,6 +81,11 @@ rewrite then carries the committed keys over instead.
   or filters most of the table
 
 **When to reach elsewhere:**
+
+- **A script that must also work on its first run** -
+  [`create_table()`](https://tgerke.github.io/ducklake-r/reference/create_table.md)
+  with `replace = TRUE` creates the table when it is missing and
+  rewrites it as this function does otherwise
 
 - **Schema-only changes** -
   [`add_table_column()`](https://tgerke.github.io/ducklake-r/reference/add_table_column.md),

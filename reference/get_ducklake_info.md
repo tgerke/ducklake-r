@@ -61,9 +61,9 @@ get_ducklake_info()
 #>   ducklake_name backend
 #> 1     info_lake  duckdb
 #>                                                     catalog
-#> 1 /tmp/RtmpqhJZnh/info_lake_1a112584b336/info_lake.ducklake
+#> 1 /tmp/Rtmp415A57/info_lake_193864a144d2/info_lake.ducklake
 #>                                 data_path format_version extension_version
-#> 1 /tmp/RtmpqhJZnh/info_lake_1a112584b336/            1.1        08089b16dc
+#> 1 /tmp/Rtmp415A57/info_lake_193864a144d2/            1.1        08089b16dc
 #>   encrypted current_snapshot
 #> 1     FALSE                1
 

@@ -56,6 +56,7 @@ data. Everything else in this table **writes**.
 | Conditional updates, or deletes driven by a staging table | [`merge_into()`](https://tgerke.github.io/ducklake-r/reference/merge_into.md) |
 | Change the schema, not the data | [`add_table_column()`](https://tgerke.github.io/ducklake-r/reference/add_table_column.md) and the schema evolution family |
 | Bulk transformations that touch most rows | [`replace_table()`](https://tgerke.github.io/ducklake-r/reference/replace_table.md) |
+| Rebuild a table from a script that may also have to create it | `create_table(replace = TRUE)` |
 
 ### For incremental changes: the `rows_*` functions
 
@@ -194,6 +195,10 @@ right tool for a bulk rewrite, wasteful for touching three rows in a
 million-row table, and unnecessary for pure schema changes now that the
 in-place functions above exist.
 
+A script that runs more than once can end its pipeline in
+`create_table(replace = TRUE)` instead: the first run creates the table,
+and later runs rewrite it the same way, metadata included.
+
 ### Group related changes with `with_transaction()`
 
 Whichever style you use, wrap *related* modifications in
@@ -315,11 +320,11 @@ with_transaction({
 # The full history: every change is versioned, wrapped or not
 list_table_snapshots("fleet")
 #>   snapshot_id       snapshot_time schema_version
-#> 1           2 2026-12-23 16:49:59              2
-#> 2           3 2026-12-23 16:49:59              2
-#> 3           4 2026-12-23 16:49:59              2
-#> 4           5 2026-12-23 16:50:00              2
-#> 5           6 2026-12-23 16:50:00              2
+#> 1           2 2026-12-23 17:18:23              2
+#> 2           3 2026-12-23 17:18:24              2
+#> 3           4 2026-12-23 17:18:24              2
+#> 4           5 2026-12-23 17:18:24              2
+#> 5           6 2026-12-23 17:18:24              2
 #>                                         changes        author
 #> 1 tables_created, inlined_insert, main.fleet, 2 Fleet Manager
 #> 2                             inlined_insert, 2          <NA>
@@ -429,8 +434,8 @@ with_transaction(
 # Check version history - should show the new snapshot
 list_table_snapshots("cars")
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-23 16:49:59              1
-#> 2           9 2026-12-23 16:50:00              3
+#> 1           1 2026-12-23 17:18:23              1
+#> 2           9 2026-12-23 17:18:25              3
 #>                                                                 changes
 #> 1                    tables_created, tables_inserted_into, main.cars, 1
 #> 2 tables_created, tables_dropped, tables_inserted_into, main.cars, 1, 3
@@ -478,7 +483,7 @@ get_ducklake_table("cars") |>
   filter(hp > 200) |>
   select(hp, cyl, hp_per_cyl, high_performance)
 #> # A query:  ?? x 4
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpsD7EJ3/ducklake/ducklake27fd989e352.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/RtmphGbspF/ducklake/ducklake272b3d881f99.duckdb]
 #>      hp   cyl hp_per_cyl high_performance
 #>   <dbl> <dbl>      <dbl> <chr>           
 #> 1   245     8       30.6 Y               
@@ -557,7 +562,7 @@ with_transaction(
 # Show the filtered table
 get_ducklake_table("cars")
 #> # A query:  ?? x 12
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpsD7EJ3/ducklake/ducklake27fd989e352.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/RtmphGbspF/ducklake/ducklake272b3d881f99.duckdb]
 #>      mpg   cyl  disp    hp  drat    wt  qsec    vs    am  gear  carb
 #>    <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl>
 #>  1  18.7     8  360    175  3.15  3.44  17.0     0     0     3     2
@@ -579,12 +584,12 @@ get_ducklake_table("cars")
 # View version history - old versions still accessible via time travel
 list_table_snapshots("cars")
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-23 16:49:59              1
-#> 2           9 2026-12-23 16:50:00              3
-#> 3          10 2026-12-23 16:50:00              4
-#> 4          11 2026-12-23 16:50:01              5
-#> 5          12 2026-12-23 16:50:01              6
-#> 6          14 2026-12-23 16:50:01              8
+#> 1           1 2026-12-23 17:18:23              1
+#> 2           9 2026-12-23 17:18:25              3
+#> 3          10 2026-12-23 17:18:25              4
+#> 4          11 2026-12-23 17:18:25              5
+#> 5          12 2026-12-23 17:18:26              6
+#> 6          14 2026-12-23 17:18:26              8
 #>                                                                 changes
 #> 1                    tables_created, tables_inserted_into, main.cars, 1
 #> 2 tables_created, tables_dropped, tables_inserted_into, main.cars, 1, 3
@@ -612,12 +617,12 @@ current <- get_ducklake_table("cars") |> collect()
 snapshots <- list_table_snapshots("cars")
 snapshots
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-23 16:49:59              1
-#> 2           9 2026-12-23 16:50:00              3
-#> 3          10 2026-12-23 16:50:00              4
-#> 4          11 2026-12-23 16:50:01              5
-#> 5          12 2026-12-23 16:50:01              6
-#> 6          14 2026-12-23 16:50:01              8
+#> 1           1 2026-12-23 17:18:23              1
+#> 2           9 2026-12-23 17:18:25              3
+#> 3          10 2026-12-23 17:18:25              4
+#> 4          11 2026-12-23 17:18:25              5
+#> 5          12 2026-12-23 17:18:26              6
+#> 6          14 2026-12-23 17:18:26              8
 #>                                                                 changes
 #> 1                    tables_created, tables_inserted_into, main.cars, 1
 #> 2 tables_created, tables_dropped, tables_inserted_into, main.cars, 1, 3

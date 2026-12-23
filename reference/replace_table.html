@@ -58,11 +58,15 @@
 
 
 <dl><dt id="arg--data">.data<a class="anchor" aria-label="anchor" href="#arg--data"></a></dt>
-<dd><p>A dplyr query object (tbl_lazy) with transformations</p></dd>
+<dd><p>The new contents: a dplyr pipeline (a lazy table), a data
+frame, or a file path or URL, anything <code><a href="create_table.html">create_table()</a></code> loads.</p></dd>
 
 
 <dt id="arg-table-name">table_name<a class="anchor" aria-label="anchor" href="#arg-table-name"></a></dt>
-<dd><p>Table name to replace</p></dd>
+<dd><p>The table to replace. It must exist: a name that
+matches nothing, or that names a view, is refused. For a call that
+creates the table when it is missing and replaces it otherwise, see
+<code><a href="create_table.html">create_table()</a></code> with <code>replace = TRUE</code>.</p></dd>
 
 
 <dt id="arg--quiet">.quiet<a class="anchor" aria-label="anchor" href="#arg--quiet"></a></dt>
@@ -80,9 +84,9 @@ new versioned snapshot. A dplyr pipeline on the package's connection
 runs inside DuckDB: its result is materialized in DuckDB's temporary
 storage (the query may read the table being replaced), the table is
 dropped and recreated from it, and the metadata DuckLake keeps against
-the table is put back. No rows pass through R. A data frame, or a lazy
-table on another connection, is loaded the way <code><a href="create_table.html">create_table()</a></code> loads
-it.</p>
+the table is put back. No rows pass through R. A data frame, a lazy
+table on another connection, or a file is loaded the way
+<code><a href="create_table.html">create_table()</a></code> loads it.</p>
 <p>The drop and create run atomically: when no transaction is open,
 <code>replace_table()</code> wraps them in one of its own, so a failed create never
 leaves the table dropped. Wrap the call in <code><a href="with_transaction.html">with_transaction()</a></code> (or
@@ -108,7 +112,10 @@ raw <code>ALTER TABLE</code> statement are not seen, and the rewrite then carrie
 the committed keys over instead.</p>
 <p><strong>When to use replace_table():</strong></p><ul><li><p><strong>Bulk transformations</strong> - a dplyr pipeline that recomputes, reshapes,
 or filters most of the table</p></li>
-</ul><p><strong>When to reach elsewhere:</strong></p><ul><li><p><strong>Schema-only changes</strong> - <code><a href="add_table_column.html">add_table_column()</a></code>, <code><a href="drop_table_column.html">drop_table_column()</a></code>,
+</ul><p><strong>When to reach elsewhere:</strong></p><ul><li><p><strong>A script that must also work on its first run</strong> - <code><a href="create_table.html">create_table()</a></code>
+with <code>replace = TRUE</code> creates the table when it is missing and
+rewrites it as this function does otherwise</p></li>
+<li><p><strong>Schema-only changes</strong> - <code><a href="add_table_column.html">add_table_column()</a></code>, <code><a href="drop_table_column.html">drop_table_column()</a></code>,
 <code><a href="rename_table_column.html">rename_table_column()</a></code>, and <code><a href="set_column_type.html">set_column_type()</a></code> alter the table in
 place; nothing is collected or rewritten</p></li>
 <li><p><strong>Derived columns</strong> - <code><a href="add_table_column.html">add_table_column()</a></code> followed by a

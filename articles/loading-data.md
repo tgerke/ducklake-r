@@ -11,7 +11,8 @@ attach_ducklake("loading_lake", lake_path = vignette_temp_dir)
 [`create_table()`](https://tgerke.github.io/ducklake-r/reference/create_table.md)
 is the one entry point for data that is not in the lake yet. It accepts
 a data frame, a path to a file, a URL, or a lazy table, and in every
-case the result is a new table and a new snapshot. The recipes below
+case the result is a new table and a new snapshot, or with
+`replace = TRUE` a rewritten table and a new snapshot. The recipes below
 start with the everyday cases and end with the migration paths:
 registering Parquet files that already exist, and copying whole
 databases in from DuckDB or Iceberg.
@@ -77,7 +78,7 @@ with_transaction(
 
 get_ducklake_table("iris_sample") |> head(3)
 #> # A query:  ?? x 5
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpNDMzM9/ducklake/ducklake278c3d3cd0ed.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/RtmpSzyHQa/ducklake/ducklake26b97441dcfb.duckdb]
 #>   Sepal.Length Sepal.Width Petal.Length Petal.Width Species
 #>          <dbl>       <dbl>        <dbl>       <dbl> <chr>  
 #> 1          5.1         3.5          1.4         0.2 setosa 
@@ -139,6 +140,24 @@ with_transaction(
 This is the shape of a medallion pipeline: each layer is a query on the
 layer before it, written straight into the lake.
 
+A pipeline script runs more than once. With `replace = TRUE` the same
+call creates the table on the first run and rewrites it on every later
+one, carrying over the comments, keys, and options the table has picked
+up since, so a layer is one call whether or not it exists yet:
+
+``` r
+
+with_transaction(
+  get_ducklake_table("cars") |>
+    filter(cyl == 4) |>
+    select(mpg, cyl, hp, wt, qsec) |>
+    create_table("small_cars", replace = TRUE),
+  author = "Data Analyst",
+  commit_message = "Four-cylinder subset, with qsec"
+)
+#> Committed snapshot 6 (Data Analyst): Four-cylinder subset, with qsec
+```
+
 ## Put tables in schemas
 
 Schemas group tables inside the lake. They suit medallion layers
@@ -155,12 +174,12 @@ with_transaction({
   commit_message = "Stage the raw car data"
 )
 #> Created schema "staging".
-#> Committed snapshot 6 (Data Engineer): Stage the raw car data
+#> Committed snapshot 7 (Data Engineer): Stage the raw car data
 
 get_ducklake_table("staging.cars_raw") |>
   count(cyl)
 #> # A query:  ?? x 2
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpNDMzM9/ducklake/ducklake278c3d3cd0ed.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/RtmpSzyHQa/ducklake/ducklake26b97441dcfb.duckdb]
 #>     cyl     n
 #>   <dbl> <dbl>
 #> 1     4    11

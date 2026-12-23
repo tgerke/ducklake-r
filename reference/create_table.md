@@ -11,7 +11,8 @@ create_table(
   labels = TRUE,
   partition_by = NULL,
   sort_by = NULL,
-  options = NULL
+  options = NULL,
+  replace = FALSE
 )
 ```
 
@@ -80,6 +81,20 @@ create_table(
   too: an inlining limit of `0` here sends even a handful of rows to a
   Parquet file instead of the catalog.
 
+- replace:
+
+  What to do when a table of this name already exists. With the default
+  `FALSE`, the name is refused. With `TRUE`, the existing table is
+  replaced: dropped and recreated from the source the way
+  [`replace_table()`](https://tgerke.github.io/ducklake-r/reference/replace_table.md)
+  does it, in one transaction (yours when one is open), with its
+  comments, partition keys, sort order, and table options carried over.
+  A `partition_by` or `sort_by` given here replaces the carried keys,
+  and each option named in `options` replaces the carried value of that
+  option. A missing table is created exactly as with the default, so one
+  call serves a script on its first run and on every later one. The
+  schema must exist either way, and a view of the name is refused.
+
 ## Value
 
 Invisibly, `NULL`. Called for its side effect of creating the table in
@@ -92,6 +107,14 @@ created empty from the source's columns, the keys and options go on, and
 the rows are inserted, in one transaction (yours when one is open), so
 the result is one snapshot with the layout in force from the first row.
 Without them, a single `CREATE TABLE ... AS` does the work.
+
+With `replace = TRUE` on a table that exists, the same empty-create,
+keys, insert sequence runs after a `DROP`, so the table gets a new id as
+it does from
+[`replace_table()`](https://tgerke.github.io/ducklake-r/reference/replace_table.md)
+and earlier snapshots stay reachable by name through time travel.
+`labels` applies to both outcomes; with `labels = FALSE` the existing
+table's own column comments still carry over.
 
 A column that is `NA` in every row of a query (`mutate(flag = NA)`) has
 no type for DuckDB to infer, and the table stores it with the `"NULL"`
@@ -124,6 +147,9 @@ attach_ducklake("create_lake", lake_path = lake_dir)
 
 # From data.frame
 create_table(mtcars, "cars")
+
+# A script that runs again: created the first time, replaced after
+create_table(mtcars, "cars", replace = TRUE)
 
 # From a local file
 csv_path <- tempfile(fileext = ".csv")
