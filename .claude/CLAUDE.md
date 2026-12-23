@@ -913,6 +913,129 @@
   version as in the entry above. Other failed creating attaches were
   tried and leave nothing: an unknown option, `DUCKLAKE_VERSION '9.9'`,
   and a negative `DATA_INLINING_ROW_LIMIT`.
+- **A password in a catalog connection string is masked in what the
+  package shows** (2026-12-23; Travis approved the plan, with the error
+  handling and the quoting fix in it). `mask_connection_string()` puts
+  `***` in place of each password in a whole connection string, and
+  takes too much sooner than too little, because the string of a failed
+  `ATTACH` is often one libpq could not parse. In a URI, a string that
+  starts with a scheme, the password is everything from the first colon
+  after `://` to the last `@`, and the value of a query parameter whose
+  key contains `pass`, `pwd`, `secret`, or `token` runs to the next `&`.
+  The query is masked first, since a password there may hold an `@`. In
+  a keyword string the value of such a key may be bare, in single quotes
+  (libpq), or in double quotes (the mysql extension); a quote that is
+  never closed masks to the end, and a value runs to the next `key =`,
+  so the words after an unquoted password count as part of it.
+  `mask_passwords_in_text()` is the same search for free text, where a
+  value stops at the next space.
+  `register_lake()` stores the masked form for every catalog that is not
+  a local file (`is_local_catalog()`: a `duckdb` or `sqlite` backend
+  whose string has no URI scheme), so `get_ducklake_info()$catalog` shows
+  it and the package holds no copy of the password once the attach
+  returns. A local path is kept as given, because `backup_ducklake()`
+  copies the catalog from it. Nothing else reads the stored string, and
+  no test, vignette, or README passes `$catalog` back in. For the same
+  catalogs `attach_ducklake()` catches the error from its `ATTACH` and
+  raises it again through `mask_attach_error()`: in every text field
+  each exact copy of the string is replaced by its masked form and the
+  text in between is masked by pattern (`mask_in_text()`), a parent error
+  is treated the same way, and the backtrace is dropped. The attach of a
+  local catalog file is not wrapped, so its errors are DuckDB's own,
+  backtrace included. The package's own messages were read for the
+  string as well: the refusal of a writable catalog on object storage
+  ("The catalog would live at ...") masks a password in the URL, and
+  the other three that print a catalog path can only hold a local one
+  or the registry's masked form. Masked and not dropped, because a
+  string without its password looks complete and usable.
+  Confirmed on duckdb-r 2.0.1 with DuckLake `08089b16dc`, with a made-up
+  password and no server (127.0.0.1 port 1 refuses the connection). A
+  failed connection prints the string twice: `Failed to attach DuckLake
+  MetaData "__ducklake_metadata_<lake>" at path +
+  "postgres:<string>"Unable to connect to Postgres at "<string>": ...`.
+  The first half is DuckLake's (`ducklake_initializer.cpp`) and the
+  second the postgres extension's (`PGConnectInternal()`). A
+  `postgresql://user:password@host/db` URI goes through
+  `ducklake:postgres:` and prints the same way. So the message for a
+  missing lake under `create = FALSE` ("Existing DuckLake at metadata
+  catalog ... explicitly disabled", seen on a live server in
+  tgerke/ducklake-r#96) is one case of several, and the common one is a
+  server that is down. With the password in a DuckDB secret the same
+  errors quote only the string that was given (`""`, or
+  `"connect_timeout=3"`), and the secret is used: the attempt went to its
+  host and port. libpq's environment variables reach the extension
+  (`PGHOST` and `PGPORT` moved the attempt; `PGPASSWORD` was not tried).
+  The condition duckdb-r raises for that failure holds the string twice
+  in `message`, twice in `raw_message`, and four more times inside
+  `trace`, where rlang inlines the error it wrapped into the call of one
+  handler frame. Masking the two fields leaves those four, and dropping
+  `trace` leaves none (counted by serializing the condition and each
+  field; the test searches the binary form, because `serialize(ascii =
+  TRUE)` writes a space as `\040` and so hides a password that has one).
+  The message has no statement text unless DuckDB's own
+  message quotes the statement, which a parser error does (`LINE 1:
+  ...`). A pattern run over the whole message reads past the quote
+  DuckLake puts after the string (`password=x"Unable` is one value to
+  it), which is why the message is split at the exact string first.
+  `build_attach_sql()` passes the connection string and `DATA_PATH`
+  through `quote_sql()`. Until then a single quote in either was a parser
+  error, so libpq's quoted form (`password='two words'`) could not be
+  used, and the excerpt in the error showed that stretch of the
+  statement. Confirmed after the change: the quoted password reaches the
+  postgres extension, whose connection error comes back masked; a lake
+  under a directory named `o'brien` writes a Parquet file, lists it,
+  backs up, and re-attaches; and a SQLite catalog at `it's.sqlite` works.
+  Read and not run, because the mysql extension is not installed here
+  (`src/mysql_utils.cpp` on main): it takes `password` or `passwd`,
+  double-quoted values with `\\` and `\"`, reads `MYSQL_PWD` when the
+  string has no password, and quotes the whole string in `Failed to
+  connect to MySQL database with parameters "..."` and `Invalid dsn
+  "..."`.
+  Out of the package's reach, and the `attach_ducklake()` help says so.
+  DuckDB lists a lake's catalog path as given in
+  `duckdb_databases().path` and `PRAGMA database_list` (seen for a SQLite
+  catalog as `sqlite:/path`; `DuckLakeCatalog::GetDBPath()` returns the
+  metadata path for every backend, and PostgreSQL was not run). An error
+  from a later statement can quote the string, since the connection pool
+  of the postgres extension opens every connection through the same
+  function (read, not run). A password typed inline is in the user's own
+  call in a traceback. And a string libpq cannot parse is masked where
+  DuckLake and the extension quote it, but libpq's own complaint quotes
+  a piece of it. Confirmed: `unexpected spaces found in "two words"` for
+  a space in a URI's password, `invalid integer value "sek" for
+  connection option "port"` for a slash, `could not translate host name
+  "rit@127.0.0.1"` for an `@`, and `missing "=" after "words"` for an
+  unquoted space in a keyword string. A password with a space, a quote,
+  and a backslash kept in a DuckDB secret raised none of these.
+  Considered for that and left for a decision: masking a quoted piece of
+  the message that occurs in the string but not in its masked form. It
+  would catch those four, and it can give away that a known word, a host
+  name supplied by `PGHOST` say, is part of the password.
+  Two costs of the rules. They go by key name, so libpq's `passfile`,
+  which is a path, is masked too. And a URI with a port, no password,
+  and an `@` further on (`postgresql://host:5432/db?application_name=me@work`)
+  shows as `postgresql://host:***@work`, the price of masking a password
+  that holds a slash or an `@`.
+  Still open: a lake name that is a reserved word (`left`) is a parser
+  error whose excerpt quotes the statement. The pattern masks a
+  `password=` it can see there, but the excerpt can begin inside the
+  value, and with a short `lake_path` it reaches `META_ENCRYPTION_KEY` or
+  `META_TOKEN`. Quoting the alias in the `ATTACH` is the fix and was left
+  for a change of its own.
+  Rejected: an allowlist of keys to show, which hides harmless settings;
+  replacing the password's value wherever it occurs in a message, since a
+  short or common password would blank unrelated words and so give
+  itself away; an argument to turn the masking off, when nothing reads
+  the string back; masking inside the backtrace, a walk over inlined
+  objects for frames nobody reads; and `rlang::abort()` for a fresh
+  error, since rlang is not an import and the package re-raises DuckDB's
+  errors with `stop(e)` elsewhere. No report of these messages was found
+  in duckdb/ducklake, duckdb/duckdb-postgres, or duckdb/duckdb-mysql
+  (searched 2026-12-23), and none was filed. The tests are in
+  `test-connection-string-masking.R` and need no server: the error tests
+  raise a real DuckDB error with `SELECT error(...)` through a mocked
+  `db_execute()`, and the one that serializes the condition skips on
+  CRAN, because it depends on how duckdb-r and rlang build it.
 - **`codecov/project` compares line counts across covr versions**
   (2026-12-23). covr 4.1.0 reached CRAN on 2026-12-01 and counts 3,730
   lines in this package where 3.6.5 counted 4,370, with no change to the

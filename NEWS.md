@@ -46,6 +46,19 @@
   because the package cannot tell before attaching whether the lake
   exists; pass `ducklake_version = "1.1"` there.
 
+* A password in a catalog connection string is masked where the package
+  shows the string. `get_ducklake_info()$catalog` gives `password=***`, or
+  `user:***@host` for a `postgresql://` URI, where it returned the string
+  as given. An error from the `ATTACH` in `attach_ducklake()` is raised
+  with the same masking: DuckLake and the catalog database's extension
+  quote the whole string when a connection fails, so a PostgreSQL server
+  that could not be reached printed the password twice. A connection
+  string or `lake_path` that holds a single quote, such as the libpq form
+  `password='two words'`, now attaches, where it was a parser error that
+  quoted the statement. DuckDB itself still lists the string as given in
+  `duckdb_databases()`, so a DuckDB secret remains the way to keep a
+  password out of a session.
+
 * `attach_ducklake()` stops before the `ATTACH` when the catalog is a local
   DuckDB or SQLite file that does not exist and the call cannot create a
   lake: with `create = FALSE`, with `read_only = TRUE`, or pinned with
