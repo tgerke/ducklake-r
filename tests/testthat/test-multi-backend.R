@@ -1,5 +1,6 @@
 # Multi-backend catalog support
-# Only DuckDB and SQLite backends are tested since they need no external infra.
+# Only DuckDB and SQLite backends are tested here since they need no external
+# infra. A PostgreSQL catalog needs a server and is tested in test-postgres.R.
 
 # --- Input validation ---
 

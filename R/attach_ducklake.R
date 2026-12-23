@@ -588,17 +588,20 @@ attach_ducklake <- function(ducklake_name, lake_path,
     may_have_created = may_have_created, catalog_path = catalog_path
   )
 
-  db_execute(sprintf("USE %s;", quote_ident(ducklake_name, conn)))
   register_lake(ducklake_name, backend, catalog_connection_string, metadata_schema)
 
   # Label snapshot 0 when this call created the lake. A pinned attach
   # leaves the metadata catalog writable, so `may_have_created` is what
   # stops the write there. Not inside an open transaction: a transaction
   # can write to one attached database, so a label there would block the
-  # lake writes that follow it.
+  # lake writes that follow it. Before USE: with the lake as the database
+  # in use and a PostgreSQL database attached to the session, the label's
+  # UPDATE fails on a SQLite catalog with "database is locked".
   if (may_have_created && !in_transaction(conn)) {
     label_creation_snapshot(ducklake_name, author, commit_message, conn)
   }
+
+  db_execute(sprintf("USE %s;", quote_ident(ducklake_name, conn)))
 
   invisible(NULL)
 }
