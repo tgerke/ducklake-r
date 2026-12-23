@@ -152,7 +152,9 @@
   `format_timestamp()` to round to the microsecond: R's `%OS6` truncates
   the binary fraction, so about half of all snapshot times rendered one
   microsecond early and "does not exist at timestamp" followed; `+ 1`
-  had hidden it.
+  had hidden it. On a catalog server both statements about a snapshot's
+  own time and `Sys.time()` hold only while the server's clock is not
+  ahead of the client's, see the 2026-12-23 entry on snapshot times.
 - **`snapshots()` change keys** (read from the extension source,
   2026-10-21; the same on the 1.0 and 1.1 branches): `tables_created`,
   `tables_inserted_into`, `tables_deleted_from`, `tables_altered`,
@@ -272,7 +274,10 @@
   where it used to create the lake. A pinned attach of an existing lake
   still leaves the metadata catalog writable, so the guard stays, but
   `test-creation-snapshot.R` can no longer isolate it with a file catalog,
-  whose existing file rules the label out first.
+  whose existing file rules the label out first. `test-postgres.R`
+  isolates it on a PostgreSQL catalog (2026-12-23): a pinned attach of a
+  blank lake writes no label, and `label_creation_snapshot()` called by
+  hand under the same pin does.
 - **`ducklake.author` applies at the package's commit points**
   (2026-09-11): `commit_transaction()` (so `with_transaction()` and
   `restore_table_version()`) and the creation snapshot. Not
@@ -920,3 +925,198 @@
   against a base measured before it (94.07% against 94.59% for
   tgerke/ducklake-r#92, which touched no R code); the check is not
   required, and main's next push run sets a comparable base.
+- **PostgreSQL catalogs are tested in a workflow of their own**
+  (2026-12-23). No test had attached a lake through PostgreSQL, and
+  neither the October nor the December review ran one.
+  `tests/testthat/test-postgres.R` has 19 tests, and
+  `.github/workflows/postgres.yaml` runs them on Ubuntu against a
+  PostgreSQL service container, one job for 15, the oldest major version
+  still supported, and one for 19, the newest. They skip everywhere else,
+  CRAN included, because only that workflow sets `DUCKLAKE_TEST_POSTGRES`,
+  a libpq string for a server (`host=localhost port=5432 user=postgres
+  password=postgres`). Each test creates a database of its own there and
+  drops it again, so a lake sits in the default `public` schema of a clean
+  database and nothing else on the server is touched. libpq takes the last
+  of a repeated keyword, so a `dbname` in the variable is ignored. The
+  helpers in `helper-postgres.R` run `CREATE DATABASE` and `DROP DATABASE
+  ... WITH (FORCE)` through `postgres_execute(..., use_transaction =
+  false)` on a DuckDB instance apart from the package connection: that
+  needs no PostgreSQL package for R, and a transaction a failed test left
+  open on the shared connection cannot block the cleanup. Only an unset
+  variable skips a test for want of a server; with it set, a server that
+  cannot be reached is a failure. The workflow fails when a test skips,
+  because a skip there means the test never reached the server, and on an
+  unexpected warning. It is separate from `R-CMD-check.yaml` so that a
+  failure in it is about PostgreSQL, and `main` requires no status checks,
+  so it blocks nothing. Thirteen mutations of the package in a scratch
+  copy each made a test fail: no label, no pin guard, no read-only guard,
+  a label inside a transaction, a failing table-id query, flat schema
+  paths, as-of labels from the latest snapshot, a skipped metadata
+  `UPDATE`, stale partition rows, a catalog copy attempted for
+  PostgreSQL, a prefix without the metadata schema, lost sort keys, and a
+  failing schema-history query. Local runs used a throwaway podman
+  container of the `postgres:16` image that was already on the machine,
+  which Travis approved. Not done: the coverage workflow has no server,
+  so the PostgreSQL branches of `metadata_prefix()`,
+  `get_metadata_table()`, and `backup_ducklake()` still count as
+  uncovered, and CI runs only this file on PostgreSQL (the entry on the
+  whole suite below has the one run of everything).
+- **The package works on a PostgreSQL catalog** (2026-12-23). Confirmed
+  on DuckDB 2.0.1 with ducklake `08089b16dc` and postgres_scanner
+  `8b9d0bbe8d`, against PostgreSQL 16.15 locally (macOS arm64, server in
+  a podman VM) and 15.20 and 19.0 in CI (Ubuntu 26.04, R 4.6.2); the six
+  entries after this one are from the same builds. The one change `R/`
+  needed is the label order two entries down, and that one is about
+  SQLite. DuckLake keeps its tables in the `public` schema of the catalog
+  database, 29 of them for a new 1.1 lake.
+  `__ducklake_metadata_<lake>.ducklake_snapshot`, the form
+  `metadata_prefix()` gives, resolves there, and so do `.public.` and
+  `.main.`, because DuckDB falls back from `main` to the default schema of
+  a PostgreSQL attachment. With `METADATA_SCHEMA 'study_a'` that schema is
+  the only one the metadata attachment loads and its default: the bare
+  prefix and `.main.` resolve to it, and `.public.` fails with "schema
+  "public" does not exist". Two lakes share one database that way, and
+  each reader and writer stays in its lake's schema. A creating attach
+  that leaves the schema out makes a new, empty lake in `public` beside
+  them, and `create = FALSE` refuses in its place. A new lake is a 1.1
+  catalog, which is DuckLake's default on this extension, since
+  `attach_ducklake()` names no format for a server.
+  `ducklake_version = "1.0"` creates a 1.0 catalog, where the readers take
+  the flat schema-path query, and `automatic_migration = TRUE` moves it to
+  1.1. The test that pins 1.1 is where an extension that defaults to a
+  newer format shows first, as a refusal by the format check.
+  `set_snapshot_metadata()` inside a transaction makes a later lake write
+  in it fail, as its help page says, and `backup_ducklake()` warns that
+  the catalog is left to `pg_dump` and copies the data files.
+- **Remote pushdown and bound parameters on a PostgreSQL catalog**
+  (2026-12-23). The postgres extension's remote pushdown is on by default
+  (`pg_enable_remote_pushdown`): a statement that reads tables of one
+  attached PostgreSQL database runs in PostgreSQL as a whole when every
+  construct translates. `EXPLAIN` shows a `Postgres Query` for the
+  recursive schema-path readers (one `WITH RECURSIVE` statement, its
+  string `ORDER BY` rewritten to `COLLATE "C"`), for `SELECT
+  max(snapshot_id)`, for a dbplyr pipeline over `get_metadata_table()`,
+  and for the snapshot-0 label, which is one `UPDATE` whose `(SELECT
+  count(*) ...) = 1` condition PostgreSQL evaluates. A plain filtered read
+  of one table (`read_snapshot_metadata()`) stays a `Postgres Scan`. `SET
+  pg_debug_show_queries = true` prints every statement sent. Bound
+  parameters work against the catalog tables, which they do not on a
+  Quack catalog: a filtered scan, a computed column, an aggregate, a
+  join, `LIKE` with `ORDER BY`, an `UPDATE`, and SQL `PREPARE` with
+  `EXECUTE` all took their values. The package does not depend on that.
+  Its metadata-table queries write literals on every backend, and its six
+  statements with `params =` (`list_ducklake_tables()`,
+  `lake_object_type()`, `get_table_comments()`, `schema_exists()`, the
+  comment read of `create_view(replace = TRUE)`, `run_checks()`) read
+  DuckDB's catalog functions, not the catalog database; all six run on a
+  PostgreSQL lake. A timestamp literal is folded in DuckDB before the
+  statement leaves: the as-of pin of `column_comments_asof()` arrives as
+  `TIMESTAMPTZ '2026-12-23 20:00:00+00'`, and DuckLake's own lookup for
+  `AT (TIMESTAMP => ...)` carries the same explicit offset, so the
+  server's time zone cannot move it. With the database set to
+  `Asia/Kolkata`, snapshot times read back as the right instants, and
+  time travel by `POSIXct`, by a character timestamp, by version, and by
+  a `snapshot_time` pin, the change-feed time bounds, and
+  `restore_table_version(timestamp = )` all found the right snapshot and
+  the labels in force at it.
+- **The snapshot-0 label is written before `USE`** (2026-12-23). With a
+  PostgreSQL database attached to the session, plain or under a lake,
+  read-only included, and a lake on a SQLite catalog as the database in
+  use, an `UPDATE` with a subquery on that lake's metadata fails at commit
+  with "TransactionContext Error: Failed to commit: Failed to execute
+  query: database is locked". The label is such an `UPDATE`, so a lake
+  created on a SQLite catalog in a session that had PostgreSQL attached
+  got the warning "Could not label the lake's creation snapshot" and a
+  blank snapshot 0. It reproduces with raw statements, without this
+  package (sqlite_scanner `ce0987fda4`): `ATTACH '<libpq string>' AS o
+  (TYPE postgres)`, `ATTACH 'ducklake:sqlite:...' AS lk (...)`, `USE lk`,
+  then
+  `UPDATE __ducklake_metadata_lk.main.ducklake_snapshot_changes SET author
+  = 'A' WHERE snapshot_id = 0 AND (SELECT COUNT(*) FROM
+  __ducklake_metadata_lk.main.ducklake_snapshot) = 1`. The same statement
+  passes without the `USE`, without the PostgreSQL attachment, with
+  `postgres` loaded and nothing attached, with another DuckDB or SQLite
+  database attached in its place, on a DuckDB-file catalog, and after a
+  `CREATE TABLE` in the lake. An `UPDATE` without a subquery passes, and
+  so does a `SELECT` with one. `pg_enable_remote_pushdown = false` set
+  before the PostgreSQL attach does not help. So `attach_ducklake()` now
+  registers the lake, writes the label, and runs `USE` last.
+  `set_snapshot_metadata()` was not affected, because its `UPDATE` has no
+  subquery. With a PostgreSQL attachment live, a new SQLite lake is now
+  labeled whether the database in use before the call was the session's
+  own, a PostgreSQL lake, another SQLite lake, or a DuckDB-file lake.
+  Still exposed: `label_creation_snapshot()` called with the lake in use,
+  which nothing in the package does, and a user's own statement of that
+  shape. The cause was not found, and nothing was reported upstream. It
+  first showed as a lone warning from the SQLite lake of
+  `test-transactions.R` in the run of the whole suite on PostgreSQL,
+  where PostgreSQL lakes of earlier tests were still attached; 30 runs of
+  that file alone never showed it.
+- **Attaches of a PostgreSQL catalog: the label, the refusals, and the
+  password in the connection string** (2026-12-23). The snapshot-0 rules
+  hold as documented for a server. A new lake is labeled. A lake whose
+  only snapshot is a blank snapshot 0 is labeled by the next plain
+  attach, whichever client created it, and a second snapshot or an
+  existing label ends that. Read-only, `create = FALSE`, pinned, and
+  in-transaction attaches write nothing. On a database that holds no
+  lake, `create = FALSE` and `read_only = TRUE` fail with DuckLake's
+  "Existing DuckLake at metadata catalog ... does not exist - and creating
+  a new DuckLake is explicitly disabled", and a pinned attach with "Cannot
+  write to ..., which is attached in read-only mode". None leaves a table
+  on the server, where `create = FALSE` and a pin on a local catalog left
+  an empty file until R refused them. Nothing stays attached or
+  registered, and in autocommit the connection is usable afterwards; this
+  was not tried inside a caller's transaction. The first message quotes
+  the connection
+  string, password included, and `get_ducklake_info()$catalog` returns
+  the string as it was given, so a password written into it shows in
+  both. Not acted on: the help page already points to DuckDB secrets, and
+  masking the value would change what `get_ducklake_info()` returns.
+- **Several clients on one PostgreSQL catalog** (2026-12-23). A second
+  DuckDB instance on the same catalog sees commits at once. The commit
+  confirmation names this client's snapshot when a neighbor commits
+  between `begin_transaction()` and the first lake statement. When two
+  clients update one row, the second to commit gets "Transaction
+  conflict" and is left with no open transaction. The postgres extension
+  opens its transactions at `REPEATABLE READ`. An attached lake held two
+  sessions on the server, one of them idle in transaction while a DuckDB
+  transaction was open, and `detach_ducklake()` gave both back.
+- **The whole suite ran once on PostgreSQL** (2026-12-23). In a scratch
+  copy that was not kept, `create_temp_ducklake()` attached every helper
+  lake through PostgreSQL: 400 tests and 1,656 expectations in 143 s,
+  against about 60 s on DuckDB files, and 382 tests passed unchanged.
+  Nine of the other 18 assume a DuckDB-file catalog: five re-attach the
+  lake by hand, two assert the backend, and two expect a catalog copy in
+  the backup. Eight are the clock difference of the next entry. The last
+  was the SQLite warning of the label entry above. A CI job that runs the
+  suite this way would need those nine tests told apart by backend. It
+  was left as an option.
+- **On a server catalog the snapshot times come from the server's clock**
+  (2026-12-23, found on PostgreSQL). DuckLake stamps a snapshot inside
+  the catalog database: the commit it sends to PostgreSQL reads `INSERT
+  INTO ducklake_snapshot VALUES (2, clock_timestamp(), ...)`. The check
+  for a future time-travel timestamp runs in DuckDB against the client's
+  clock, and `check_not_future()` uses the client's clock too. Locally
+  the server ran in a podman VM whose clock was 0.8 s ahead of the Mac's.
+  For 0.8 s after a commit, `AT (TIMESTAMP => <that snapshot's own time>)`
+  failed with "Cannot time travel to a future timestamp", as did
+  `get_ducklake_table_asof()` with its R message, and `AT (TIMESTAMP =>
+  <Sys.time()>)` read the snapshot before it, or failed with "Table with
+  name t does not exist at timestamp ..." when the table was that new.
+  Both worked once the client's clock had passed the snapshot's time. So
+  the 2026-10-21 statements, that a snapshot's own time reads it and that
+  `Sys.time()` works because it is past by the time the query runs, hold
+  while the server's clock is not ahead of the client's. They always hold
+  for a DuckDB or SQLite catalog file, which the client's own DuckDB
+  stamps. A client ahead of the server was not tried; by the same
+  arithmetic it sees neither failure. A Quack server was not probed. This
+  is DuckLake's behavior, and the package's check adds no refusal that
+  DuckLake would not make. Eight of the suite's time-travel and
+  change-feed tests failed on it in the run above, because they travel to
+  `Sys.time()` or to a snapshot's own time straight after a commit.
+  `wait_until_past()` in `helper-postgres.R` keeps the PostgreSQL tests
+  from depending on it, and in CI the server is a container on the runner
+  and shares its clock. Not done: the documentation says nothing about
+  clocks. A sentence for `vignette("deployment")`, that clients and a
+  catalog server need synchronized clocks for time travel to recent
+  snapshots, was proposed and not written.
