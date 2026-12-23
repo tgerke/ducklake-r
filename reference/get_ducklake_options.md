@@ -54,7 +54,7 @@ get_ducklake_options()
 #> 5                                                                          DuckLake format version
 #>                                       value  scope scope_entry
 #> 1                         DuckDB 8d78114e90 GLOBAL        <NA>
-#> 2 /tmp/Rtmp7pdTyH/getopt_lake_198d79207a34/ GLOBAL        <NA>
+#> 2 /tmp/RtmpZlV4Do/getopt_lake_188f5043227e/ GLOBAL        <NA>
 #> 3                                     false GLOBAL        <NA>
 #> 4                                      zstd GLOBAL        <NA>
 #> 5                                       1.1 GLOBAL        <NA>

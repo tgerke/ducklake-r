@@ -205,6 +205,12 @@ when you pick it.</p>
 <p><code>metadata_schema</code> gives each lake its own schema inside
 one PostgreSQL database, so a department’s studies can share a server
 without sharing catalog tables.</p>
+<p>A PostgreSQL catalog stamps each snapshot with the database server’s
+clock, while a time-travel timestamp is checked against the clock of the
+machine that asks. Keep the clients and the server on synchronized
+clocks: a client that runs behind the server cannot time travel to a
+snapshot’s own time, and its reads as of <code><a href="https://rdrr.io/r/base/Sys.time.html" class="external-link">Sys.time()</a></code> miss
+the newest commits, until its clock has caught up.</p>
 <p>When you mean to open a lake that already exists, say so with
 <code>create = FALSE</code>. A mistyped path then fails instead of
 quietly creating a new, empty lake:</p>
