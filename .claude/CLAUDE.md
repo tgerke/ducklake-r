@@ -726,8 +726,62 @@
   every metadata query here that filters on `end_snapshot` fails on a 2.0
   catalog; new catalogs will default to 2.0 and existing ones keep their
   format. And a guard in `attach_ducklake()` that refuses a catalog
-  format the package does not know was recommended for 1.0.0 and is not
-  decided.
+  format the package does not know was recommended for 1.0.0; it was
+  added the same day, see the next entry.
+- **`attach_ducklake()` refuses a catalog format the package does not
+  support** (2026-12-23, the guard the December review recommended).
+  `supported_formats` is `c("1.0", "1.1")`, matched exactly, so
+  `2.0-dev1`, the label development builds of DuckLake 2.0 write, is
+  refused as it reads. ducklake 1.0.0 will be the CRAN release when
+  duckdb 2.1 arrives, and on a 2.0 catalog the readers and rewrites that
+  name `begin_snapshot` or `end_snapshot` would fail one at a time with
+  binder errors; `check_catalog_format()` makes that one error at attach.
+  It reads the format with `lake_format_version()` (the `options()` query
+  `lake_has_nested_schemas()` already ran) right after the `ATTACH`,
+  before `USE`, `register_lake()`, and the snapshot-0 label. On a refusal
+  it runs `DETACH` and aborts, so the session is as it was and nothing on
+  disk is touched. The message gives the format found, the package
+  version with its formats, and the two ways out (update the package, or
+  create new lakes with `ducklake_version = "1.1"`). It adds that the
+  catalog is still there when the local catalog file did not exist before
+  the call, and "If this call created the lake" for a server catalog,
+  where the package cannot tell. A format that cannot be read lets the
+  attach stand: the guard refuses only a format it can name. A lake that
+  was already attached is checked before the `USE` of the early return,
+  but only when `duckdb_databases()` gives its `type` as `ducklake`, and
+  a refusal there detaches nothing, because the call attached nothing.
+  Confirmed on DuckDB 2.0.1 with extension
+  `08089b16dc`: the `options()` read returns one row (scope GLOBAL) and
+  works before `USE`, on `READ_ONLY` and `SNAPSHOT_VERSION` attaches, on
+  a SQLite catalog, through a catalog served over Quack (the live test in
+  `test-quack.R` attaches through the guard), and inside an open
+  transaction; `DETACH lake` alone releases the metadata database (the
+  catalog file then attaches raw in the same process) and works inside an
+  open transaction that goes on to commit; `DETACH` of the database in
+  use fails ("Cannot detach database ... because it is the default
+  database") and aborts an open transaction, which is why the check comes
+  before `USE`; `options()` does not exist on a plain database ("Table
+  Function with name options does not exist"), which is why the early
+  return looks at `type` first; and the first statement to touch a lake
+  after `ATTACH` loads the catalog (about 12 ms on a local DuckDB file),
+  a cost `USE` carried before, so the read adds about 3 ms, with attach
+  plus detach near 20 ms either way. The guard cannot fire on the 2.0.1
+  extension: a catalog whose `version` row was edited to `2.0` fails at
+  `ATTACH` with "Unsupported ducklake_version '2.0'", as does
+  `DUCKLAKE_VERSION '2.0'`, and `ResolveTargetVersion()` in
+  `ducklake_initializer.cpp` (branch `v2.0-cyanoptera`) opens a catalog
+  as it is only at 1.0 or 1.1, so `1.1-dev1` needs a migration first. The
+  tests therefore mock `lake_format_version()`. With the `version` row
+  edited under a live attachment, every statement that touches the lake
+  fails with "The catalog was migrated by another connection from version
+  1.1 to 2.0, reattach to pick up the new version": `options()`, a table
+  read, `USE`, and `duckdb_tables()` for the whole session. So the read
+  in the early return adds no failure its `USE` did not already have.
+  Deleting a catalog that a refused call created was considered and
+  rejected. Found on the way and not acted on: `ATTACH` is transactional
+  on 2.0.1 (`BEGIN; ATTACH; ROLLBACK` leaves the lake unattached while
+  the registry still lists it), and a lake name that is a reserved word
+  (`left`) is a parser error, because the `ATTACH` alias is not quoted.
 - **`codecov/project` compares line counts across covr versions**
   (2026-12-23). covr 4.1.0 reached CRAN on 2026-12-01 and counts 3,730
   lines in this package where 3.6.5 counted 4,370, with no change to the

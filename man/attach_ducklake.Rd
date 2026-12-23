@@ -189,6 +189,15 @@ a PostgreSQL or MySQL catalog, whether the lake already existed is read
 from the catalog after the attach (one snapshot, id 0, no metadata), so
 a lake another client created and never wrote to is labeled too.
 
+\strong{Catalog formats:} This version of the package works with catalogs in
+the 1.0 and 1.1 formats. It reads DuckLake's metadata tables itself, and
+a newer format can arrange them differently, so the call reads the
+lake's format right after the \code{ATTACH}. A lake in any other format is
+detached again, and the call stops with an error that names the format.
+With duckdb 2.0 that does not happen, because its DuckLake extension
+opens only 1.0 and 1.1 catalogs; it can with a later extension that
+creates catalogs in a newer format by default.
+
 \strong{Upgrading duckdb:} The first write from duckdb 2.0 to a lake whose
 catalog is a DuckDB file rewrites that file in a storage format duckdb
 1.5 cannot open, whatever the lake's catalog format version, and no
