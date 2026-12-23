@@ -1047,11 +1047,32 @@
   own, a PostgreSQL lake, another SQLite lake, or a DuckDB-file lake.
   Still exposed: `label_creation_snapshot()` called with the lake in use,
   which nothing in the package does, and a user's own statement of that
-  shape. The cause was not found, and nothing was reported upstream. It
-  first showed as a lone warning from the SQLite lake of
+  shape. It first showed as a lone warning from the SQLite lake of
   `test-transactions.R` in the run of the whole suite on PostgreSQL,
   where PostgreSQL lakes of earlier tests were still attached; 30 runs of
-  that file alone never showed it.
+  that file alone never showed it. How it comes about, read from `SET
+  sqlite_debug_show_queries = true`: the statement opens two SQLite
+  transactions on the catalog file, DuckLake's own for the lake in use,
+  which reads the latest snapshot, and one for the direct write. Without
+  PostgreSQL the write's transaction begins first and both commit. With
+  PostgreSQL attached DuckLake's begins first, and the first `COMMIT`
+  fails, which fits DuckDB committing them in reverse order of their
+  start: the write then commits while the reader still holds its lock. An
+  `UPDATE` without a subquery starts no DuckLake transaction at all, and
+  one with `IN (SELECT ...)` passed. Why a PostgreSQL attachment changes
+  the order was not found; `SET threads = 1` does not change it. The same
+  lock needs no PostgreSQL inside an explicit transaction: `BEGIN`, a read
+  of the lake, an `UPDATE` of a metadata table, and `COMMIT` fails on a
+  SQLite catalog, with or without `USE`, while the write before the read
+  commits and a DuckDB-file catalog commits either way. Through the
+  package that is `set_snapshot_metadata()` inside a transaction that has
+  read a SQLite lake: the commit fails with "database is locked" and
+  nothing is written. Its help page already says to call it outside a
+  transaction. A report for duckdb/ducklake was drafted for Travis to
+  file, with both reproductions and the traces; this session filed
+  nothing. duckdb/ducklake#1309 and #1798, both closed, are about two
+  DuckDB transactions that overlap on a SQLite catalog, where here the
+  two SQLite transactions belong to one.
 - **Attaches of a PostgreSQL catalog: the label, the refusals, and the
   password in the connection string** (2026-12-23). The snapshot-0 rules
   hold as documented for a server. A new lake is labeled. A lake whose
