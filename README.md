@@ -66,11 +66,12 @@ pak::pak("tgerke/ducklake-r")
 ducklake requires the [duckdb](https://r.duckdb.org) R package version
 2.0.1 or newer, which ships DuckDB 2.0 and [DuckLake
 1.1](https://ducklake.select/docs/stable/specification/introduction).
-Lakes made with earlier versions open as they are. One caution for a
-team that shares a lake whose catalog is a DuckDB file: the first write
-from duckdb 2.0 puts that file in a storage format duckdb 1.5 cannot
-open, so upgrade every client of such a lake together. The Upgrading
-section of [Choosing a
+Lakes made with duckdb 1.5.2 or later open as they are; one made with
+duckdb 1.5.1 has to be migrated first. One caution for a team that
+shares a lake whose catalog is a DuckDB file: the first write from
+duckdb 2.0 puts that file in a storage format duckdb 1.5 cannot open, so
+upgrade every client of such a lake together. The Upgrading section of
+[Choosing a
 Deployment](https://tgerke.github.io/ducklake-r/articles/deployment.html)
 covers that, and the separate, opt-in migration of a lake’s catalog
 format.
@@ -288,12 +289,13 @@ ducklake records lineage at the table level: which tables each snapshot
 touched, and why. The companion package
 [dplyneage](https://github.com/tgerke/dplyneage) traces lineage within a
 query, from each output column back to the source columns it came from.
-Lake tables are ordinary dbplyr lazy tables, so the pipelines that built
-the silver and gold layers above are also their lineage recipes. Pass
-them to `extract_lineage()` under the names they were materialized as,
-with the lake in front, and it stitches the layers into one graph. The
-lake is part of each name because ducklake reads a table by its full
-path and dplyneage matches names exactly:
+Lake tables are ordinary dbplyr lazy tables, so the pipelines that first
+built the silver and gold layers above are also their lineage recipes.
+Pass them to `extract_lineage()` under the names they were materialized
+as, with the lake in front, and it stitches the layers into one graph.
+The lake is part of each name because a table read as
+`"silver.vehicles"` reaches DuckDB as `my_data_lake.silver.vehicles`,
+and dplyneage matches names exactly:
 
 ``` r
 library(dplyneage)
@@ -390,8 +392,8 @@ detailed vignettes:
   snapshots as it needs without frequent compaction
 - **Multi-backend catalogs**: Use DuckDB (default), PostgreSQL, SQLite,
   or MySQL as the catalog database. A PostgreSQL or SQLite catalog lets
-  several clients use the lake at once ([DuckLake
-  specification](https://ducklake.select/docs/stable/specification/introduction)),
+  several clients use the lake at once ([Choosing a Catalog
+  Database](https://ducklake.select/docs/stable/duckdb/usage/choosing_a_catalog_database)),
   and a DuckDB catalog served over Quack does too (`backend = "quack"`)
 - **Remote access over Quack**: Serve a DuckLake to other R sessions
   over the network and let several people read and write it at once,

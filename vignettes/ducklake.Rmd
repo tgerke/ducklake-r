@@ -259,5 +259,5 @@ history included.
   storage, access, and day-one settings.
 - [Storage and Backups](storage-and-backups.html): the files on disk,
   backups, and maintenance.
-- [Clinical Trial Data Lake](clinical-trial-datalake.html): a complete
-  regulated workflow.
+- [Clinical Trial Data Lake](https://tgerke.github.io/ducklake-r/articles/clinical-trial-datalake.html):
+  a complete regulated workflow.

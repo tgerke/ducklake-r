@@ -1,7 +1,8 @@
 # ducklake 1.0.0
 
 This is the first CRAN release since 0.6.0, so the 0.7.0, 0.8.0, and 0.9.0
-sections below are new to CRAN users as well.
+sections below are new to CRAN users as well, changes in behavior
+included.
 
 ## Changes in behavior
 
@@ -17,23 +18,30 @@ read.
   `NULL` when it read a database file written by DuckDB 1.x, and a DuckLake
   catalog kept in a DuckDB file is such a file. The DuckDB 1.5.2 and 1.5.3
   version checks in `install_ducklake()` and the Quack functions are gone,
-  since the package floor now covers them. Lakes created with earlier
-  versions open as they are; migrating a catalog to the 1.1 format stays a
-  separate, opt-in step. One caution before a team upgrades: the first
-  write from duckdb 2.0 to a lake whose catalog is a DuckDB file puts that
-  file in a storage format duckdb 1.5 cannot open, whatever the catalog's
-  format version, so every client of such a lake moves to 2.0 together.
-  SQLite and PostgreSQL catalogs are not affected.
+  since the package floor now covers them. A lake made with duckdb 1.5.2
+  or a later 1.5 release is a 1.0 catalog and opens as it is; migrating it
+  to the 1.1 format stays a separate, opt-in step. A lake made with duckdb
+  1.5.1, which ducklake 0.6.0 still allowed, has a 0.4 catalog, and that
+  cannot be opened at all, not even read-only, until it is migrated with
+  `automatic_migration = TRUE`. One caution before a team upgrades: the
+  first write from duckdb 2.0 to a lake whose catalog is a DuckDB file
+  puts that file in a storage format duckdb 1.5 cannot open, whatever the
+  catalog's format version, so every client of such a lake moves to 2.0
+  together. SQLite and PostgreSQL catalogs are not affected.
 
 * Every dot in a table or schema name is a path separator inside one lake,
   now that DuckLake 1.1 has nested schemas: `"sales.europe.orders"` is the
   table `orders` in the schema `europe` inside `sales`, and `schema_name`
-  arguments take the same dotted paths. A first component that names an
-  attached lake is read as the lake and stripped, so `"lake.sales.orders"`
-  still works; a schema whose own name contains a dot is no longer
-  reachable. Table references are now sent to DuckDB fully qualified with
-  the lake, so a schema that shares a name with an attached database
-  cannot shadow it.
+  arguments take the same dotted paths. A three-part name used to keep its
+  last two parts, which read that string as `orders` in a top-level schema
+  `europe`. A first component that names an attached lake is read as the
+  lake and stripped, so `"lake.sales.orders"` still works; a schema whose
+  own name contains a dot is no longer reachable. Table references are now
+  sent to DuckDB fully qualified with the lake, so an attached database
+  that shares a name with one of the lake's schemas cannot capture them.
+  The exception is a table read by its bare name, as in
+  `get_ducklake_table("cars")`, which DuckDB still looks up in the lake in
+  use.
 
 * `replace_table()` refuses a table that does not exist and points at
   `create_table(replace = TRUE)`. It used to create the table silently, so
@@ -87,11 +95,12 @@ read.
   `get_ducklake_table_asof()`, `restore_table_version()`,
   `get_table_changes()` with timestamp bounds, `list_ducklake_files()`, and
   `attach_ducklake(snapshot_time = )` now name the argument instead. The
-  documentation no longer suggests adding a second to a snapshot's time: a
-  snapshot's own time reads that snapshot. That holds now because POSIXct
-  timestamps are rendered to the nearest microsecond; R's `%OS6` format
-  truncates the binary fraction, which put the literal a microsecond
-  before the snapshot it was read from about half the time.
+  documentation no longer suggests adding a second to a snapshot's time,
+  and code that still does so right after a commit asks for a future time
+  and is refused: a snapshot's own time reads that snapshot. That holds
+  now because POSIXct timestamps are rendered to the nearest microsecond;
+  R's `%OS6` format truncates the binary fraction, which put the literal a
+  microsecond before the snapshot it was read from about half the time.
 
 * A table rewrite is one snapshot again. `replace_table()` and
   `restore_table_version()` carry a table's options over inside the
@@ -106,10 +115,16 @@ read.
   `author` and `commit_message` then belong to that commit and are refused
   on the restore itself.
 
-* `quack_serve()` returns the server's listen URI, URL, and token
-  invisibly, where it used to return the server's URI. DuckDB generates a
-  token when none is given, so a server is never open and the old warning
-  about one is gone.
+* A table whose `auto_compact` option is `FALSE` is now left out of
+  `flush_inlined_data()`, `merge_adjacent_files()`, and
+  `rewrite_data_files()` even when the call names it (DuckLake 1.1). Set
+  the option back to `TRUE` to compact such a table. Snapshot expiry and
+  `cleanup_old_files()` do not depend on the option.
+
+* `quack_serve()` returns a one-row data frame with the server's
+  `listen_uri`, `listen_url`, and `auth_token`, invisibly, where it used
+  to return the server's URI. DuckDB generates a token when none is given,
+  so a server is never open and the old warning about one is gone.
 
 ## New features
 
@@ -215,13 +230,13 @@ read.
   already did the view's own comment. DuckLake 1.1 stores comments on view
   columns and drops them with the replaced entry.
 
-* Documentation for DuckLake 1.1: `auto_compact = FALSE` now keeps a table
-  out of every maintenance call, named or not; the table-only
-  `skip_stats_columns` option; `set_column_type()`'s wider promotions and
-  the `"NULL"` type an all-`NA` query column gets; the broader Parquet
-  types `add_data_files()` imports; and the unencrypted Puffin deletion
-  vectors on an encrypted lake. The `metadata_schema` documentation gives
-  the backend's default schema in place of `main`.
+* Documentation for DuckLake 1.1: the table-only `skip_stats_columns`
+  option; `set_column_type()`'s wider promotions and the `"NULL"` type an
+  all-`NA` query column gets; the broader Parquet types `add_data_files()`
+  imports; and the Puffin deletion vectors of the experimental
+  `write_deletion_vectors` option, which stay unencrypted on an encrypted
+  lake. The `metadata_schema` documentation gives the backend's default
+  schema in place of `main`.
 
 # ducklake 0.9.0
 
