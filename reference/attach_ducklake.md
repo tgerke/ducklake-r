@@ -145,26 +145,31 @@ attach_ducklake(
 - ducklake_version:
 
   Optional DuckLake catalog format version, `"1.0"` or `"1.1"`
-  (DuckLake's `DUCKLAKE_VERSION` option). When `NULL`, the default, a
-  new lake is created in the newest format, 1.1 with duckdb 2.0, and an
-  existing lake opens in the format it has. Pass `"1.0"` to create a
-  lake that duckdb 1.5 clients can still open, for a team on a SQLite or
-  PostgreSQL catalog that is not upgrading together; a DuckDB-file
-  catalog gives no such compatibility, see Details. A 1.0 lake does
-  without the 1.1 features (nested schemas, comments on view columns,
-  and the `"NULL"` column type among them). Requesting `"1.1"` for an
-  existing 1.0 lake is an error unless `automatic_migration = TRUE`
-  migrates it, and a 1.1 lake cannot be taken back to 1.0.
+  (DuckLake's `DUCKLAKE_VERSION` option). When `NULL`, the default, an
+  existing lake opens in the format it has, and a new lake whose catalog
+  is a local DuckDB or SQLite file is created in format 1.1, the newest
+  this version of the package supports. A new lake on a PostgreSQL,
+  MySQL, or Quack catalog gets the format DuckLake picks, see Details.
+  Pass `"1.0"` to create a lake that duckdb 1.5 clients can still open,
+  for a team on a SQLite or PostgreSQL catalog that is not upgrading
+  together; a DuckDB-file catalog gives no such compatibility, see
+  Details. A 1.0 lake does without the 1.1 features (nested schemas,
+  comments on view columns, and the `"NULL"` column type among them).
+  Requesting `"1.1"` for an existing 1.0 lake is an error unless
+  `automatic_migration = TRUE` migrates it, and a 1.1 lake cannot be
+  taken back to 1.0.
 
 - automatic_migration:
 
   If `TRUE`, let DuckLake migrate a catalog in the 1.0 format to 1.1
   when the lake is attached (the `AUTOMATIC_MIGRATION` option). A lake
   created with duckdb 1.5 is a 1.0 catalog, which duckdb 2.0 reads and
-  writes as it is; the 1.1 features need the migration. The migration is
-  permanent (DuckLake refuses to downgrade a catalog), and after it no
-  duckdb 1.5 client can open the lake, whatever the catalog backend. So
-  move every client of the lake to duckdb 2.0 first, take a backup with
+  writes as it is; the 1.1 features need the migration. It goes to 1.1
+  unless `ducklake_version` names another format, even when the DuckLake
+  extension knows a newer one. The migration is permanent (DuckLake
+  refuses to downgrade a catalog), and after it no duckdb 1.5 client can
+  open the lake, whatever the catalog backend. So move every client of
+  the lake to duckdb 2.0 first, take a backup with
   [`backup_ducklake()`](https://tgerke.github.io/ducklake-r/reference/backup_ducklake.md),
   and attach once with this option from a writable session that may
   alter the catalog's tables (on PostgreSQL, the owner of the metadata
@@ -250,6 +255,23 @@ not an error. For a PostgreSQL or MySQL catalog, whether the lake
 already existed is read from the catalog after the attach (one snapshot,
 id 0, no metadata), so a lake another client created and never wrote to
 is labeled too.
+
+**Catalog formats:** This version of the package works with catalogs in
+the 1.0 and 1.1 formats. It reads DuckLake's metadata tables itself, and
+a newer format can arrange them differently, so the call reads the
+lake's format right after the `ATTACH`. A lake in any other format is
+detached again, and the call stops with an error that names the format.
+With duckdb 2.0 that does not happen, because its DuckLake extension
+opens only 1.0 and 1.1 catalogs; it can with a later extension that
+creates catalogs in a newer format by default. For the same reason the
+package names format 1.1 in the `ATTACH` when `ducklake_version` is
+`NULL` and the call either creates a local catalog file or runs with
+`automatic_migration = TRUE`. DuckLake would otherwise create the
+catalog in, or migrate it to, the newest format its extension knows, and
+a migration cannot be undone. The package cannot tell before attaching
+whether a lake on a PostgreSQL, MySQL, or Quack catalog exists, so a new
+lake there gets DuckLake's own default; pass `ducklake_version = "1.1"`
+when creating one.
 
 **Upgrading duckdb:** The first write from duckdb 2.0 to a lake whose
 catalog is a DuckDB file rewrites that file in a storage format duckdb
