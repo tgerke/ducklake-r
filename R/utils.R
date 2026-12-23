@@ -557,17 +557,17 @@ metadata_schema_paths_cte <- function(ducklake_name, conn = get_ducklake_connect
   }
 }
 
-#' Does the lake's catalog format have nested schemas (1.1 or later)?
+#' The catalog format version of an attached lake
 #'
 #' Read from `options()`, not probed with a statement that could fail,
-#' because a failed statement aborts a caller's open transaction. Cached
-#' in the lake's registry entry, which every attach renews.
+#' because a failed statement aborts a caller's open transaction.
+#'
+#' @param ducklake_name The lake.
+#' @param conn A DBI connection.
+#' @returns The version as DuckLake reports it, such as `"1.1"`, or `NA`
+#'   when it cannot be read.
 #' @noRd
-lake_has_nested_schemas <- function(ducklake_name, conn = get_ducklake_connection()) {
-  entry <- .ducklake_env$lakes[[ducklake_name]]
-  if (!is.null(entry$nested_schemas)) {
-    return(entry$nested_schemas)
-  }
+lake_format_version <- function(ducklake_name, conn = get_ducklake_connection()) {
   version <- tryCatch(
     DBI::dbGetQuery(
       conn,
@@ -578,7 +578,20 @@ lake_has_nested_schemas <- function(ducklake_name, conn = get_ducklake_connectio
     )$value,
     error = function(e) character()
   )
-  nested <- length(version) == 1 && !is.na(version) && version != "1.0"
+  if (length(version) == 1) version else NA_character_
+}
+
+#' Does the lake's catalog format have nested schemas (1.1 or later)?
+#'
+#' Cached in the lake's registry entry, which every attach renews.
+#' @noRd
+lake_has_nested_schemas <- function(ducklake_name, conn = get_ducklake_connection()) {
+  entry <- .ducklake_env$lakes[[ducklake_name]]
+  if (!is.null(entry$nested_schemas)) {
+    return(entry$nested_schemas)
+  }
+  version <- lake_format_version(ducklake_name, conn)
+  nested <- !is.na(version) && version != "1.0"
   if (!is.null(entry)) {
     .ducklake_env$lakes[[ducklake_name]]$nested_schemas <- nested
   }

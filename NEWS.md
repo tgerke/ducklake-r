@@ -25,6 +25,27 @@
   `vignette("deployment")` has both sequences: the duckdb upgrade, with the
   DuckDB-file caution above, and the format migration.
 
+* `attach_ducklake()` refuses a lake whose catalog is in a format this
+  version of the package does not support, which is any format but 1.0 and
+  1.1. The package reads DuckLake's metadata tables itself, and on a newer
+  format its readers and table rewrites would fail one after another with
+  binder errors. Now the lake is detached again, and one error names the
+  format it found, the formats this version supports, and what to do next.
+  Nothing changes with duckdb 2.0, whose DuckLake extension opens only 1.0
+  and 1.1 catalogs. The check is there for a later extension that creates
+  catalogs in a newer format by default.
+
+* `attach_ducklake()` names catalog format 1.1 in the `ATTACH` when
+  `ducklake_version` is not given and the call creates a lake in a local
+  DuckDB or SQLite catalog file, or runs with `automatic_migration = TRUE`.
+  DuckLake would otherwise create the catalog in, or migrate it to, the
+  newest format its extension knows. With a later extension that can be a
+  format this version does not support, and a migration cannot be undone.
+  An existing lake opens in the format it has, as before. A new lake on a
+  PostgreSQL, MySQL, or Quack catalog still gets DuckLake's own default,
+  because the package cannot tell before attaching whether the lake
+  exists; pass `ducklake_version = "1.1"` there.
+
 * A time-travel timestamp in the future is refused before the query runs.
   DuckLake 1.1 rejects it, and through dbplyr the refusal surfaced as
   "Can't query fields" when the lazy table was first used.

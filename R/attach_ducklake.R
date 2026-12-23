@@ -80,8 +80,11 @@
 #'   `snapshot_version`.
 #' @param ducklake_version Optional DuckLake catalog format version,
 #'   `"1.0"` or `"1.1"` (DuckLake's `DUCKLAKE_VERSION` option). When `NULL`,
-#'   the default, a new lake is created in the newest format, 1.1 with
-#'   duckdb 2.0, and an existing lake opens in the format it has. Pass
+#'   the default, an existing lake opens in the format it has, and a new
+#'   lake whose catalog is a local DuckDB or SQLite file is created in
+#'   format 1.1, the newest this version of the package supports. A new
+#'   lake on a PostgreSQL, MySQL, or Quack catalog gets the format DuckLake
+#'   picks, see Details. Pass
 #'   `"1.0"` to create a lake that duckdb 1.5 clients can still open, for a
 #'   team on a SQLite or PostgreSQL catalog that is not upgrading together;
 #'   a DuckDB-file catalog gives no such compatibility, see Details. A 1.0
@@ -93,7 +96,9 @@
 #'   the 1.0 format to 1.1 when the lake is attached (the
 #'   `AUTOMATIC_MIGRATION` option). A lake created with duckdb 1.5 is a 1.0
 #'   catalog, which duckdb 2.0 reads and writes as it is; the 1.1 features
-#'   need the migration. The migration is permanent (DuckLake refuses
+#'   need the migration. It goes to 1.1 unless `ducklake_version` names
+#'   another format, even when the DuckLake extension knows a newer one.
+#'   The migration is permanent (DuckLake refuses
 #'   to downgrade a catalog), and after it no duckdb 1.5 client can open
 #'   the lake, whatever the catalog backend. So move every client of the
 #'   lake to duckdb 2.0 first, take a backup with [backup_ducklake()], and
@@ -140,6 +145,23 @@
 #' a PostgreSQL or MySQL catalog, whether the lake already existed is read
 #' from the catalog after the attach (one snapshot, id 0, no metadata), so
 #' a lake another client created and never wrote to is labeled too.
+#'
+#' **Catalog formats:** This version of the package works with catalogs in
+#' the 1.0 and 1.1 formats. It reads DuckLake's metadata tables itself, and
+#' a newer format can arrange them differently, so the call reads the
+#' lake's format right after the `ATTACH`. A lake in any other format is
+#' detached again, and the call stops with an error that names the format.
+#' With duckdb 2.0 that does not happen, because its DuckLake extension
+#' opens only 1.0 and 1.1 catalogs; it can with a later extension that
+#' creates catalogs in a newer format by default. For the same reason the
+#' package names format 1.1 in the `ATTACH` when `ducklake_version` is
+#' `NULL` and the call either creates a local catalog file or runs with
+#' `automatic_migration = TRUE`. DuckLake would otherwise create the
+#' catalog in, or migrate it to, the newest format its extension knows, and
+#' a migration cannot be undone. The package cannot tell before attaching
+#' whether a lake on a PostgreSQL, MySQL, or Quack catalog exists, so a new
+#' lake there gets DuckLake's own default; pass `ducklake_version = "1.1"`
+#' when creating one.
 #'
 #' **Upgrading duckdb:** The first write from duckdb 2.0 to a lake whose
 #' catalog is a DuckDB file rewrites that file in a storage format duckdb
@@ -440,12 +462,18 @@ attach_ducklake <- function(ducklake_name, lake_path,
   # Check if this ducklake is already attached to avoid conflicts
   # Query the list of attached databases
   attached <- tryCatch({
-    DBI::dbGetQuery(conn, "SELECT database_name FROM duckdb_databases();")$database_name
-  }, error = function(e) character(0))
+    DBI::dbGetQuery(conn, "SELECT database_name, type FROM duckdb_databases();")
+  }, error = function(e) NULL)
 
-  if (ducklake_name %in% attached) {
+  if (ducklake_name %in% attached$database_name) {
     # Already attached - just switch to it. The registry keeps the metadata
-    # schema of the first attach unless this call names one.
+    # schema of the first attach unless this call names one. This call did
+    # not attach the lake, so a refusal leaves it attached. Only a DuckLake
+    # has a format to read: on a database of another type the read would be
+    # a failed statement, which aborts a caller's open transaction.
+    if (identical(attached$type[attached$database_name == ducklake_name], "ducklake")) {
+      check_catalog_format(ducklake_name, conn, attached_here = FALSE)
+    }
     db_execute(sprintf("USE %s;", quote_ident(ducklake_name, conn)))
     if (is.null(metadata_schema)) {
       metadata_schema <- .ducklake_env$lakes[[ducklake_name]]$metadata_schema
@@ -463,6 +491,19 @@ attach_ducklake <- function(ducklake_name, lake_path,
          is_remote_path(catalog_connection_string))
   )
 
+  # With no version named, DuckLake creates a catalog, and migrates one, in
+  # the newest format the extension knows, which can be newer than this
+  # package supports. Name the newest supported format where nothing can
+  # conflict with it: for a migration, and for a local catalog file that
+  # does not exist yet. An existing catalog in an older format would be
+  # refused without a migration, so it gets no version.
+  if (is.null(ducklake_version) &&
+      (isTRUE(automatic_migration) ||
+         (!is.null(catalog_path) && !is_remote_path(catalog_path) &&
+            !catalog_existed))) {
+    ducklake_version <- supported_formats[length(supported_formats)]
+  }
+
   # Build and run the ATTACH command
   attach_sql <- build_attach_sql(ducklake_name, lake_path, backend,
                                   catalog_connection_string, read_only,
@@ -478,22 +519,96 @@ attach_ducklake <- function(ducklake_name, lake_path,
                                   ducklake_version = ducklake_version,
                                   quack_token = quack_token)
   db_execute(attach_sql)
+
+  # Whether this call may have created the lake: not on a read-only or
+  # pinned attach, and not when the catalog was already there
+  may_have_created <- isTRUE(create) && !read_only &&
+    is.null(snapshot_version) && is.null(snapshot_time) && !catalog_existed
+
+  # Checked before USE: a refusal detaches the lake, DuckDB does not detach
+  # the database in use, and a failed statement aborts a caller's open
+  # transaction
+  check_catalog_format(
+    ducklake_name, conn,
+    may_have_created = may_have_created, catalog_path = catalog_path
+  )
+
   db_execute(sprintf("USE %s;", quote_ident(ducklake_name, conn)))
   register_lake(ducklake_name, backend, catalog_connection_string, metadata_schema)
 
-  # Label snapshot 0 when this call created the lake. Not on a read-only or
-  # pinned attach (pinning leaves the metadata catalog writable, so this
-  # test is what stops the write), not on a lake that was already there,
-  # and not inside an open transaction: a transaction can write to one
-  # attached database, so a label there would block the lake writes that
-  # follow it.
-  if (isTRUE(create) && !read_only &&
-      is.null(snapshot_version) && is.null(snapshot_time) &&
-      !catalog_existed && !in_transaction(conn)) {
+  # Label snapshot 0 when this call created the lake. A pinned attach
+  # leaves the metadata catalog writable, so `may_have_created` is what
+  # stops the write there. Not inside an open transaction: a transaction
+  # can write to one attached database, so a label there would block the
+  # lake writes that follow it.
+  if (may_have_created && !in_transaction(conn)) {
     label_creation_snapshot(ducklake_name, author, commit_message, conn)
   }
 
   invisible(NULL)
+}
+
+#' Catalog formats this version of the package can use, oldest first
+#' @noRd
+supported_formats <- c("1.0", "1.1")
+
+#' Stop when a lake's catalog is in a format the package cannot use
+#'
+#' The metadata readers and the table rewrites name columns of DuckLake's
+#' catalog tables, so on a format the package does not know they fail with
+#' binder errors the first time one is called. This turns that into one
+#' error at attach. A version that cannot be read lets the attach stand.
+#'
+#' @param ducklake_name The lake, attached and not the database in use.
+#' @param conn A DBI connection.
+#' @param attached_here `TRUE` when the calling `attach_ducklake()` ran the
+#'   `ATTACH`. The lake is then detached before the error; a lake that was
+#'   attached already is left as it was.
+#' @param may_have_created Whether that `ATTACH` may have created the lake.
+#' @param catalog_path The lake's local catalog file, `NULL` for a catalog
+#'   on a server.
+#' @returns Invisibly, the format version, `NA` when it could not be read.
+#' @noRd
+check_catalog_format <- function(ducklake_name, conn, attached_here = TRUE,
+                                 may_have_created = FALSE, catalog_path = NULL) {
+  version <- lake_format_version(ducklake_name, conn)
+  if (is.na(version) || version %in% supported_formats) {
+    return(invisible(version))
+  }
+
+  state <- if (!attached_here) {
+    "The lake was attached before this call and stays attached."
+  } else {
+    detached <- tryCatch(
+      {
+        db_execute(sprintf("DETACH %s;", quote_ident(ducklake_name, conn)), conn = conn)
+        TRUE
+      },
+      error = function(e) FALSE
+    )
+    if (detached) {
+      "The lake has been detached again."
+    } else {
+      "The lake could not be detached. Detach it with {.code detach_ducklake(\"{ducklake_name}\")}."
+    }
+  }
+  left_behind <- if (!may_have_created) {
+    NULL
+  } else if (!is.null(catalog_path)) {
+    "This call created the catalog at {.path {catalog_path}}, and it is still there. Delete it before creating the lake again: DuckLake does not downgrade a catalog."
+  } else {
+    "If this call created the lake, its catalog is still in the catalog database. Remove it before creating the lake again: DuckLake does not downgrade a catalog."
+  }
+  newest <- supported_formats[length(supported_formats)]
+
+  cli::cli_abort(c(
+    "Lake {.val {ducklake_name}} is in DuckLake catalog format {.val {version}}, which ducklake {utils::packageVersion('ducklake')} cannot use.",
+    "x" = "This version of ducklake supports formats {.val {supported_formats}}.",
+    "i" = state,
+    "i" = "To use this lake, update ducklake to a version that supports format {.val {version}}.",
+    "i" = "To create a new lake in a supported format, pass {.code ducklake_version = \"{newest}\"}.",
+    "i" = left_behind
+  ))
 }
 
 #' Collapse duplicate slashes in a local lake path
@@ -662,9 +777,9 @@ build_attach_sql <- function(ducklake_name, lake_path, backend,
 
   if (!is.null(ducklake_version)) {
     if (!is.character(ducklake_version) || length(ducklake_version) != 1 ||
-        is.na(ducklake_version) || !ducklake_version %in% c("1.0", "1.1")) {
+        is.na(ducklake_version) || !ducklake_version %in% supported_formats) {
       cli::cli_abort(c(
-        "{.arg ducklake_version} must be the string {.val 1.0} or {.val 1.1}.",
+        "{.arg ducklake_version} must be the string {.or {.val {supported_formats}}}.",
         "x" = "Got {.val {ducklake_version}}."
       ))
     }
