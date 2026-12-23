@@ -52,11 +52,7 @@ test_that("a snapshot-pinned attach sees the lake as of that snapshot", {
   expect_equal(nrow(dplyr::collect(get_ducklake_table("pin_t"))), 3)
 
   detach_ducklake(lake$ducklake_name)
-  attach_ducklake(
-    lake$ducklake_name,
-    lake_path = lake$lake_path,
-    snapshot_version = v1
-  )
+  reattach_temp_ducklake(lake, snapshot_version = v1)
 
   pinned <- dplyr::collect(get_ducklake_table("pin_t"))
   expect_equal(nrow(pinned), 2)
