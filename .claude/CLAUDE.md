@@ -942,16 +942,19 @@
   0.5.0 to 0.9.0 are flat lists: "Changes in behavior" first, then "New
   features" and "Fixes and documentation". A note under the first says
   those changes come without the deprecation cycle the 0.9.0 notes
-  promised, and why. Of the twelve, seven follow from DuckDB 2.0 and
+  promised, and why. Of the thirteen, eight follow from DuckDB 2.0 and
   DuckLake 1.1, three refuse a call that used to leave something wrong
   behind (`replace_table()` on a missing table, and the two attach
   refusals DuckLake made only after writing an empty catalog file), and
   two guard against a later catalog format (the format check and the 1.1
   pin). Five development bullets were split across headings and the other
   sixteen moved unchanged; a word-by-word comparison of the old and new
-  sections found nothing dropped. One clause was added: `quack_serve()`
-  used to return the server's URI, read from `R/quack.R` at `v0.9.0`,
-  which ends in `invisible(uri)`. The section opens by saying it is the
+  sections at that point found nothing dropped. One clause was added:
+  `quack_serve()` used to return the server's URI, read from `R/quack.R`
+  at `v0.9.0`, which ends in `invisible(uri)`. The cold read then changed
+  several bullets and moved the `auto_compact` rule out of the
+  documentation bullet, which made the thirteenth (see the next entry).
+  The section opens by saying it is the
   first CRAN release since 0.6.0: 0.7.0 to 0.9.0 were GitHub releases,
   and CRAN listed 0.6.0 on that date. R's news reader takes the headings
   as categories and the opening lines as an entry
@@ -962,10 +965,58 @@
   skipped). The note is local: macOS ships an HTML Tidy from 2006, so R
   skips validating the HTML manual. win-builder and mac-builder were not
   run before the pull request; `cran-comments.md` lists only what was.
+- **Cold read of the 1.0.0 release documents** (2026-12-23). A subagent
+  read the rendered README, the Getting Started vignette, and the 1.0.0
+  NEWS section, with no source files and no brief on what had changed. It
+  was not fully blind: the harness loads this file into every subagent,
+  which the reviewer said in its report. Of sixteen findings, each was
+  checked against the code or DuckLake's docs before anything changed.
+  Fixed: NEWS and README said lakes from earlier versions open as they
+  are, which holds for 1.0 catalogs only (ducklake 0.6.0 allowed duckdb
+  1.5.1, whose 0.4 catalogs need `automatic_migration`; DuckLake's
+  upgrading page says "Catalogs from before 1.0 ... require migration even
+  for read-only use"). "Table references are now sent to DuckDB fully
+  qualified" has one exception, a table read by a bare name, and the
+  sentence about shadowing had the schema and the database the wrong way
+  round. The old three-part rule is stated (`split_table_name()` at
+  `v0.9.0` kept the last two parts). The `auto_compact` rule covers
+  `flush_inlined_data()`, `merge_adjacent_files()`, and
+  `rewrite_data_files()`, not every maintenance call (DuckLake's
+  checkpoint page), and it moved to "Changes in behavior". The NEWS says
+  that adding a second to a fresh snapshot's time is now refused (probe:
+  refused right after the commit, accepted 1.2 seconds later).
+  `quack_serve()`'s returned data frame is named, and the deletion-vector
+  clause names the experimental option. The README's several-clients
+  claim linked DuckLake's specification introduction, which does not
+  mention clients, and now links "Choosing a Catalog Database". The README
+  says the lineage recipes are the pipelines that first built the layers,
+  because the later rebuild's cast of `gear` is not in them. Getting
+  Started linked the pkgdown-only clinical article by a relative path,
+  dead on CRAN, and now uses the full URL. Left for Travis: the shown
+  code uses a `vignette_temp_dir` that a hidden chunk defines (a
+  convention in ten vignettes); "in a form suitable for regulated
+  industries" beside commits that can carry no author; the Installation
+  section's paragraphs sitting under the "Development version" heading,
+  and `DUCKDB_R_HOME` given without an example value; the long sentence
+  about the history columns in Getting Started; no way out offered for a
+  schema whose own name contains a dot; and the user name and temp path
+  that lazy-table headers print in built vignettes, which the 0.6.0
+  vignette on CRAN has too. Checked and kept: "Quack is stable in DuckDB
+  2.0" (DuckDB's 1.5 docs call the 1.5.3 Quack a "beta release", the May
+  2026 post promised "a first production release together with DuckDB
+  2.0", and the 2.0 docs carry no such warning) and "restricted at the
+  schema level" (DuckLake's access control guide describes path policies
+  at the schema level). Not run: migrating a 0.4 catalog on duckdb 2.0.1,
+  which needs a catalog written by duckdb 1.5.1.
 - **dplyneage stitches lake tables on their lake-qualified names**
   (2026-12-23). `extract_lineage()` connects a source table to a model on
-  an exact name match, and since the nested-schemas work a lazy lake table
-  names its source with the lake in front (`my_data_lake.silver.vehicles`).
+  an exact name match, and since the nested-schemas work a lake table read
+  by a dotted name reaches DuckDB with the lake in front
+  (`get_ducklake_table("silver.vehicles")` renders `FROM
+  my_data_lake.silver.vehicles`). An undotted name still goes through
+  `dplyr::tbl()` and renders `FROM cars`, while `table_sql("cars")`, which
+  the package's own statements use, gives `<lake>.main.cars` (all three
+  read with `sql_render()` and `table_sql()` that day).
   Rendered from `main` at `1fb52de` with dplyneage 0.3.1.9000, the README's
   lineage chunk, whose models were named `"silver.vehicles"` and
   `"gold.vehicle_efficiency"`, warned "Some source tables were not
