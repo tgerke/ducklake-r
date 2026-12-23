@@ -226,8 +226,8 @@
 #' the catalog database's extension quote the whole string when a
 #' connection fails, so the password would otherwise print whenever the
 #' server could not be reached. The value of any keyword whose name
-#' contains `pass`, `pwd`, `secret`, or `token` is masked, and so is the
-#' password part of a URI. Two things stay outside the masking. When a
+#' contains `pass`, `pwd`, `secret`, `token`, or `scram` is masked, and so
+#' is the password part of a URI. Two things stay outside the masking. When a
 #' string cannot be parsed, for example because a password with a space in
 #' it was not quoted, the complaint from the database's client library can
 #' quote a piece of it. And DuckDB itself keeps the string as it was given
