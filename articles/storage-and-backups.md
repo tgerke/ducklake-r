@@ -186,14 +186,14 @@ The catalog is a single database file containing all metadata:
 ``` r
 
 dir_tree(lake_dir)
-#> /tmp/RtmpKUFKJl/storage_backups_vignette/storage_demo
+#> /tmp/RtmpCkqavP/storage_backups_vignette/storage_demo
 #> ├── demo_lake.ducklake
 #> ├── demo_lake.ducklake.wal
 #> └── main
 #>     └── cars
-#>         ├── ducklake-01a1647b-5194-70bf-be93-c40196de6789.parquet
-#>         ├── ducklake-01a1647b-537a-7575-920a-dec63bff8c5d.parquet
-#>         └── ducklake-01a1647b-54f1-7b41-a7e9-2d919e3b6403.parquet
+#>         ├── ducklake-01a2a3cf-5c3d-7f5c-a131-e87a8e2d2ec0.parquet
+#>         ├── ducklake-01a2a3cf-5d07-79c2-8ef5-12308d5e5458.parquet
+#>         └── ducklake-01a2a3cf-5e09-7349-9d4e-724ccb9b94e7.parquet
 ```
 
 The catalog files (`demo_lake.ducklake` and `.wal`) contain all metadata
@@ -209,11 +209,11 @@ Data files are stored in Parquet format in a structured directory:
 main_dir <- file.path(lake_dir, "main")
 
 dir_tree(main_dir, recurse = 2)
-#> /tmp/RtmpKUFKJl/storage_backups_vignette/storage_demo/main
+#> /tmp/RtmpCkqavP/storage_backups_vignette/storage_demo/main
 #> └── cars
-#>     ├── ducklake-01a1647b-5194-70bf-be93-c40196de6789.parquet
-#>     ├── ducklake-01a1647b-537a-7575-920a-dec63bff8c5d.parquet
-#>     └── ducklake-01a1647b-54f1-7b41-a7e9-2d919e3b6403.parquet
+#>     ├── ducklake-01a2a3cf-5c3d-7f5c-a131-e87a8e2d2ec0.parquet
+#>     ├── ducklake-01a2a3cf-5d07-79c2-8ef5-12308d5e5458.parquet
+#>     └── ducklake-01a2a3cf-5e09-7349-9d4e-724ccb9b94e7.parquet
   
 # Get details about parquet files
 parquet_files <- dir_ls(main_dir, recurse = TRUE, regexp = "\\.parquet$")
@@ -222,9 +222,9 @@ for (f in parquet_files) {
               path_file(f), 
               file.size(f)))
 }
-#>   ducklake-01a1647b-5194-70bf-be93-c40196de6789.parquet (2447 bytes)
-#>   ducklake-01a1647b-537a-7575-920a-dec63bff8c5d.parquet (2652 bytes)
-#>   ducklake-01a1647b-54f1-7b41-a7e9-2d919e3b6403.parquet (2886 bytes)
+#>   ducklake-01a2a3cf-5c3d-7f5c-a131-e87a8e2d2ec0.parquet (2447 bytes)
+#>   ducklake-01a2a3cf-5d07-79c2-8ef5-12308d5e5458.parquet (2652 bytes)
+#>   ducklake-01a2a3cf-5e09-7349-9d4e-724ccb9b94e7.parquet (2886 bytes)
 ```
 
 ### Understanding File Organization
@@ -290,13 +290,13 @@ dir_copy(
 
 # Verify the backup was created
 dir_tree(backup_dir)
-#> /tmp/RtmpKUFKJl/storage_backups_vignette/storage_demo/backups
+#> /tmp/RtmpCkqavP/storage_backups_vignette/storage_demo/backups
 #> ├── demo_lake.ducklake
 #> └── main
 #>     └── cars
-#>         ├── ducklake-01a1647b-5194-70bf-be93-c40196de6789.parquet
-#>         ├── ducklake-01a1647b-537a-7575-920a-dec63bff8c5d.parquet
-#>         └── ducklake-01a1647b-54f1-7b41-a7e9-2d919e3b6403.parquet
+#>         ├── ducklake-01a2a3cf-5c3d-7f5c-a131-e87a8e2d2ec0.parquet
+#>         ├── ducklake-01a2a3cf-5d07-79c2-8ef5-12308d5e5458.parquet
+#>         └── ducklake-01a2a3cf-5e09-7349-9d4e-724ccb9b94e7.parquet
 ```
 
 A plain file copy of the `.ducklake` file works too, but only after
@@ -322,9 +322,9 @@ attach_ducklake(
 # Verify you're working with the backup
 list_table_snapshots("cars")
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-10-22 16:39:25              1
-#> 2           2 2026-10-22 16:39:25              2
-#> 3           3 2026-10-22 16:39:26              3
+#> 1           1 2026-12-23 16:50:05              1
+#> 2           2 2026-12-23 16:50:05              2
+#> 3           3 2026-12-23 16:50:05              3
 #>                                                                 changes
 #> 1                    tables_created, tables_inserted_into, main.cars, 1
 #> 2 tables_created, tables_dropped, tables_inserted_into, main.cars, 1, 2
@@ -544,11 +544,11 @@ backup_dir <- backup_ducklake(
 #> Catalog backed up successfully.
 #> Data files backed up successfully (1 directory).
 #> Backup completed:
-#> /tmp/RtmpKUFKJl/storage_backups_vignette/storage_demo/backups/backup_20261022_163927
+#> /tmp/RtmpCkqavP/storage_backups_vignette/storage_demo/backups/backup_20261223_165006
 
 # The function returns the backup directory path
 print(backup_dir)
-#> [1] "/tmp/RtmpKUFKJl/storage_backups_vignette/storage_demo/backups/backup_20261022_163927"
+#> [1] "/tmp/RtmpCkqavP/storage_backups_vignette/storage_demo/backups/backup_20261223_165006"
 ```
 
 The

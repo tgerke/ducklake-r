@@ -77,7 +77,7 @@ with_transaction(
 
 get_ducklake_table("iris_sample") |> head(3)
 #> # A query:  ?? x 5
-#> # Database: DuckDB 2.0.0 [unknown@Linux 7.0.0-1017-azure:R 4.6.1//tmp/RtmpLOQ0ES/ducklake/ducklake387b3535857d.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpNDMzM9/ducklake/ducklake278c3d3cd0ed.duckdb]
 #>   Sepal.Length Sepal.Width Petal.Length Petal.Width Species
 #>          <dbl>       <dbl>        <dbl>       <dbl> <chr>  
 #> 1          5.1         3.5          1.4         0.2 setosa 
@@ -160,7 +160,7 @@ with_transaction({
 get_ducklake_table("staging.cars_raw") |>
   count(cyl)
 #> # A query:  ?? x 2
-#> # Database: DuckDB 2.0.0 [unknown@Linux 7.0.0-1017-azure:R 4.6.1//tmp/RtmpLOQ0ES/ducklake/ducklake387b3535857d.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpNDMzM9/ducklake/ducklake278c3d3cd0ed.duckdb]
 #>     cyl     n
 #>   <dbl> <dbl>
 #> 1     4    11

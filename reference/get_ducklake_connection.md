@@ -42,7 +42,7 @@ Other connection management:
 conn <- get_ducklake_connection()
 DBI::dbGetQuery(conn, "SELECT version()")
 #>   "version"()
-#> 1      v2.0.0
+#> 1      v2.0.1
 
 detach_ducklake(shutdown = TRUE)
 ```

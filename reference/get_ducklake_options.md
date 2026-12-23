@@ -53,8 +53,8 @@ get_ducklake_options()
 #> 4 Compression algorithm for Parquet files (uncompressed, snappy, gzip, zstd, brotli, lz4, lz4_raw)
 #> 5                                                                          DuckLake format version
 #>                                       value  scope scope_entry
-#> 1                         DuckDB d54cbbe3df GLOBAL        <NA>
-#> 2 /tmp/RtmpUkUxaF/getopt_lake_1ad2673ca0c7/ GLOBAL        <NA>
+#> 1                         DuckDB 8d78114e90 GLOBAL        <NA>
+#> 2 /tmp/RtmpqhJZnh/getopt_lake_1a112b88163a/ GLOBAL        <NA>
 #> 3                                     false GLOBAL        <NA>
 #> 4                                      zstd GLOBAL        <NA>
 #> 5                                       1.1 GLOBAL        <NA>

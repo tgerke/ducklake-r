@@ -2,8 +2,11 @@
 
 ## ducklake (development version)
 
-- ducklake requires duckdb 2.0.0 (DuckDB 2.0 with DuckLake 1.1) and
-  dbplyr 2.6.0. The DuckDB 1.5.2 and 1.5.3 version checks in
+- ducklake requires duckdb 2.0.1 (DuckDB 2.0 with DuckLake 1.1) and
+  dbplyr 2.6.0. The floor is 2.0.1 because DuckDB 2.0.0 could miss rows
+  holding `NULL` when it read a database file written by DuckDB 1.x, and
+  a DuckLake catalog kept in a DuckDB file is such a file. The DuckDB
+  1.5.2 and 1.5.3 version checks in
   [`install_ducklake()`](https://tgerke.github.io/ducklake-r/reference/install_ducklake.md)
   and the Quack functions are gone, since the package floor now covers
   them. Lakes created with earlier versions open as they are; migrating
@@ -420,11 +423,11 @@
   `NA` already, which made the old version of that step a no-op. ADSL
   and ADAE are derived the way the admiral 1.4 templates do it, with
   imputation flags, Y/N population flags,
-  [`derive_var_trtemfl()`](https:/pharmaverse.github.io/admiral/v1.5.0/cran-release/reference/derive_var_trtemfl.html),
+  [`derive_var_trtemfl()`](https:/pharmaverse.github.io/admiral/cran-release/reference/derive_var_trtemfl.html),
   and occurrence flags from
-  [`derive_var_extreme_flag()`](https:/pharmaverse.github.io/admiral/v1.5.0/cran-release/reference/derive_var_extreme_flag.html)
+  [`derive_var_extreme_flag()`](https:/pharmaverse.github.io/admiral/cran-release/reference/derive_var_extreme_flag.html)
   under
-  [`restrict_derivation()`](https:/pharmaverse.github.io/admiral/v1.5.0/cran-release/reference/restrict_derivation.html).
+  [`restrict_derivation()`](https:/pharmaverse.github.io/admiral/cran-release/reference/restrict_derivation.html).
   A treatment-emergent adverse event summary is stored in the lake with
   its lineage drawn, and a correction flows from SDTM through ADaM to
   that summary in one transaction. The ADPC dataset and the section that
@@ -661,7 +664,7 @@
   and `create_storage_secret(persistent = TRUE)` describe the setting.
 
 - The clinical trial vignette’s silver layer called
-  [`admiral::convert_blanks_to_na()`](https:/pharmaverse.github.io/admiral/v1.5.0/cran-release/reference/convert_blanks_to_na.html)
+  [`admiral::convert_blanks_to_na()`](https:/pharmaverse.github.io/admiral/cran-release/reference/convert_blanks_to_na.html)
   on a lazy lake table, which leaves the table untouched, so the
   cleaning it described never ran. The conversion now runs inside DuckDB
   through a small dbplyr helper. (The pharmaverse test data already
@@ -740,7 +743,7 @@
   The key is set when the catalog is created and required on every later
   attach. The catalog is where `encrypted = TRUE` stores its Parquet
   keys, so encrypting it closes that loop; pass
-  [`askpass::askpass()`](https://r-lib.r-universe.dev/askpass/reference/askpass.html)
+  [`askpass::askpass()`](https://rdrr.io/pkg/askpass/man/askpass.html)
   as the value to be prompted instead of writing the key in code
   ([\#46](https://github.com/tgerke/ducklake-r/issues/46), suggested by
   [@frankpopham](https://github.com/frankpopham)).

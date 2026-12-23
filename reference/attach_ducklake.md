@@ -126,7 +126,7 @@ attach_ducklake(
   required on every later attach, with no recovery if it is lost. Pairs
   naturally with `encrypted`, whose Parquet keys are stored in the
   catalog. Pass
-  [`askpass::askpass()`](https://r-lib.r-universe.dev/askpass/reference/askpass.html)
+  [`askpass::askpass()`](https://rdrr.io/pkg/askpass/man/askpass.html)
   to be prompted rather than putting the key in code. The key is
   interpolated into the `ATTACH` statement text, so it can surface where
   statements are logged or profiled.

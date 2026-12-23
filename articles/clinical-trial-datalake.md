@@ -164,7 +164,7 @@ get_ducklake_table("bronze.dm") |>
 
 R analysis code, admiral included, expects `NA` where SAS had a blank.
 admiral’s
-[`convert_blanks_to_na()`](https:/pharmaverse.github.io/admiral/v1.5.0/cran-release/reference/convert_blanks_to_na.html)
+[`convert_blanks_to_na()`](https:/pharmaverse.github.io/admiral/cran-release/reference/convert_blanks_to_na.html)
 does the conversion on a data frame. On a lazy lake table it would do
 nothing, because nothing has been read into R yet, so the silver layer
 writes the same conversion as a dplyr pipeline: dbplyr translates
@@ -811,15 +811,15 @@ and message each one was given, from the lake’s creation on:
 list_table_snapshots() |>
   select(snapshot_id, snapshot_time, author, commit_message)
 #>   snapshot_id       snapshot_time                 author
-#> 1           0 2026-10-22 16:38:32           Data Manager
-#> 2           1 2026-10-22 16:38:32           Data Manager
-#> 3           2 2026-10-22 16:38:32           Data Manager
-#> 4           3 2026-10-22 16:38:34           Data Manager
-#> 5           4 2026-10-22 16:38:36 Statistical Programmer
-#> 6           5 2026-10-22 16:38:38 Statistical Programmer
-#> 7           6 2026-10-22 16:38:38           Statistician
-#> 8           7 2026-10-22 16:38:39 Statistical Programmer
-#> 9           8 2026-10-22 16:38:40           Data Manager
+#> 1           0 2026-12-23 16:49:34           Data Manager
+#> 2           1 2026-12-23 16:49:34           Data Manager
+#> 3           2 2026-12-23 16:49:34           Data Manager
+#> 4           3 2026-12-23 16:49:35           Data Manager
+#> 5           4 2026-12-23 16:49:36 Statistical Programmer
+#> 6           5 2026-12-23 16:49:37 Statistical Programmer
+#> 7           6 2026-12-23 16:49:37           Statistician
+#> 8           7 2026-12-23 16:49:38 Statistical Programmer
+#> 9           8 2026-12-23 16:49:39           Data Manager
 #>                                      commit_message
 #> 1                                       Create lake
 #> 2                          Create the lake's layers
