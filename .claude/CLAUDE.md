@@ -1007,7 +1007,12 @@
   2.0", and the 2.0 docs carry no such warning) and "restricted at the
   schema level" (DuckLake's access control guide describes path policies
   at the schema level). Not run: migrating a 0.4 catalog on duckdb 2.0.1,
-  which needs a catalog written by duckdb 1.5.1.
+  which needs a catalog written by duckdb 1.5.1. Read instead, in
+  `ducklake_initializer.cpp` on DuckLake's `v2.0-cyanoptera` branch:
+  without `AUTOMATIC_MIGRATION` a catalog older than 1.0 is refused
+  ("pre-1.0 and dev catalogs always require migration"), and with it
+  `MigrateV04()` takes a 0.4 catalog to 1.0 and `MigrateV10()` on to 1.1
+  when that is the target, which it is under the package's pin.
 - **dplyneage stitches lake tables on their lake-qualified names**
   (2026-12-23). `extract_lineage()` connects a source table to a model on
   an exact name match, and since the nested-schemas work a lake table read
