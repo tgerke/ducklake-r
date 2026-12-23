@@ -213,13 +213,12 @@ these deployment options.
 ## Serving the catalog instead of the tables
 
 The server above serves a lake's tables: clients query them, and only the server
-touches the files. DuckLake 1.1 adds a second arrangement, experimental for now,
-where a Quack server holds a lake's *catalog* open and every client attaches the
-lake through it. The catalog is a plain DuckDB file, which on its own admits one
-process at a time; served, it takes any number of sessions, each of them a full
-client of the lake that reads and writes the Parquet files itself. That makes
-the arrangement a fit for a team on a shared drive that would rather not run
-PostgreSQL.
+touches the files. DuckLake 1.1 adds a second arrangement, where a Quack server
+holds a lake's *catalog* open and every client attaches the lake through it. The
+catalog is a plain DuckDB file, which on its own admits one process at a time;
+served, it takes any number of sessions, each of them a full client of the lake
+that reads and writes the Parquet files itself. That makes the arrangement a fit
+for a team on a shared drive that would rather not run PostgreSQL.
 
 The server is a DuckDB process that opens the catalog file and serves it. Any
 DuckDB client will do; from R:

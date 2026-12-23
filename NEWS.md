@@ -170,18 +170,18 @@
   types `add_data_files()` imports; and the unencrypted Puffin deletion
   vectors on an encrypted lake.
 
-* `attach_ducklake()` gains `backend = "quack"` (experimental): a
-  DuckDB-file catalog that one process holds open and serves
-  with Quack, so any number of sessions attach the lake through it, each
-  reading and writing the Parquet files on shared storage itself. The
-  server's address is the `catalog_connection_string` and `quack_token`
-  carries its token (DuckLake's `META_TOKEN`). Every package function
-  works unchanged through the served catalog; `backup_ducklake()` copies
-  the data files only. `vignette("quack-remote-access")` has the server
-  script and the comparison with a PostgreSQL or SQLite catalog. One
-  change underneath: the package's queries on the metadata tables write
-  their values as SQL literals instead of bound parameters, because a
-  statement that touches a catalog served over Quack cannot bind them.
+* `attach_ducklake()` gains `backend = "quack"`: a DuckDB-file catalog
+  that one process holds open and serves with Quack, so any number of
+  sessions attach the lake through it, each reading and writing the
+  Parquet files on shared storage itself. The server's address is the
+  `catalog_connection_string` and `quack_token` carries its token
+  (DuckLake's `META_TOKEN`). Every package function works unchanged through
+  the served catalog; `backup_ducklake()` copies the data files only.
+  `vignette("quack-remote-access")` has the server script and the
+  comparison with a PostgreSQL or SQLite catalog. One change underneath:
+  the package's queries on the metadata tables write their values as SQL
+  literals instead of bound parameters, because a statement that touches a
+  catalog served over Quack cannot bind them.
 
 * Quack is stable in DuckDB 2.0, and the wrappers follow it. `quack_serve()`
   gains `secret`, `create_secret_if_not_exists`, `ssl_cert_file`, and
