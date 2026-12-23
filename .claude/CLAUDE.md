@@ -237,7 +237,10 @@
   dependencies, so `README.Rmd` stays build-ignored and `README.md` is
   rendered locally with `devtools::build_readme()`. The lineage chunk
   renders without a warning only with dplyneage newer than 0.3.1, which
-  exempts a model's own sources from its unstitched-model check.
+  exempts a model's own sources from its unstitched-model check. Since
+  2026-12-23 the chunk names its models with the lake in front (see the
+  dplyneage entry of that date); CRAN had dplyneage 0.3.1 by then, so the
+  GitHub build is still the one to render with.
 - **The clinical article is pkgdown-only** (2026-09-09).
   `vignettes/articles/clinical-trial-datalake.Rmd` is built by pkgdown,
   not R CMD check, so it can use dplyneage (GitHub-only), haven, admiral,
@@ -637,8 +640,8 @@
   not exist, so `list_ducklake_tables()`, a `collect()` on a lake table,
   and `create_table()` fail until `DISCONNECT`, after which they work
   again. The DuckLake docs dropped "experimental" from the Quack catalog
-  option on 2026-11-03; the package's docs no longer attribute the label
-  to DuckLake and still carry it, pending a decision.
+  option on 2026-11-03, and the package dropped its own label on
+  2026-12-23 (see the 1.0.0 release decisions entry).
   `quack_serve()` on 2.0 never leaves a server open: with no `token` it
   uses the default Quack secret or generates a random token and returns
   it (`listen_uri`, `listen_url`, `auth_token`); `secret = name`,
@@ -913,6 +916,74 @@
   version as in the entry above. Other failed creating attaches were
   tried and leave nothing: an unknown option, `DUCKLAKE_VERSION '9.9'`,
   and a negative `DATA_INLINING_ROW_LIMIT`.
+- **1.0.0 release decisions** (2026-12-23, approved by Travis with the
+  release plan). *Experimental labels.* `create_check()` and
+  `run_checks()` keep theirs: they date from September 2026, reach CRAN
+  users for the first time in 1.0.0, and with the lifecycle at stable the
+  label is what leaves room to change their interface without a
+  deprecation cycle while the watch items in the validation-rules entry
+  stay open (DuckLake `CHECK` constraints, a SQL surface for tags).
+  `backend = "quack"` lost its label in `attach_ducklake()`, the README,
+  `vignette("deployment")`, and `vignette("quack-remote-access")`. The
+  label had come from DuckLake's docs, which dropped it on 2026-11-03;
+  the package's own surface is two arguments (`backend = "quack"` and
+  `quack_token`); and the live two-process test in `test-quack.R` passed
+  that day on duckdb 2.0.1. Tests do not cover Windows, where that test
+  is skipped, or several clients writing at once. A scratch probe the
+  same day, not in the suite, had two R processes attach one served
+  catalog on macOS and write together: each made a 2,000-row table, 20
+  single-row inserts into a shared table (every second one inside
+  `with_transaction()`), and a 500-row insert into it. No call failed,
+  the 46 snapshots had unique ids with the two clients' commits
+  interleaved inside 1.5 seconds, and all 1,043 shared rows were there.
+  One run is not a stress test. The "experimental" on
+  `write_deletion_vectors` in the `encrypted` documentation is DuckLake's
+  own label and stays. *NEWS.* The 1.0.0 section has three headings where
+  0.5.0 to 0.9.0 are flat lists: "Changes in behavior" first, then "New
+  features" and "Fixes and documentation". A note under the first says
+  those changes come without the deprecation cycle the 0.9.0 notes
+  promised, and why. Of the twelve, seven follow from DuckDB 2.0 and
+  DuckLake 1.1, three refuse a call that used to leave something wrong
+  behind (`replace_table()` on a missing table, and the two attach
+  refusals DuckLake made only after writing an empty catalog file), and
+  two guard against a later catalog format (the format check and the 1.1
+  pin). Five development bullets were split across headings and the other
+  sixteen moved unchanged; a word-by-word comparison of the old and new
+  sections found nothing dropped. One clause was added: `quack_serve()`
+  used to return the server's URI, read from `R/quack.R` at `v0.9.0`,
+  which ends in `invisible(uri)`. The section opens by saying it is the
+  first CRAN release since 0.6.0: 0.7.0 to 0.9.0 were GitHub releases,
+  and CRAN listed 0.6.0 on that date. R's news reader takes the headings
+  as categories and the opening lines as an entry
+  (`tools:::.build_news_db_from_package_NEWS_md()` flagged nothing).
+  *Checks.* `R CMD check --as-cran` on the 1.0.0 tarball gave 0 errors, 0
+  warnings, and 1 note, with the extension (1,687 expectations passed,
+  none skipped) and without it under `NOT_CRAN=false` (361 passed, 312
+  skipped). The note is local: macOS ships an HTML Tidy from 2006, so R
+  skips validating the HTML manual. win-builder and mac-builder were not
+  run before the pull request; `cran-comments.md` lists only what was.
+- **dplyneage stitches lake tables on their lake-qualified names**
+  (2026-12-23). `extract_lineage()` connects a source table to a model on
+  an exact name match, and since the nested-schemas work a lazy lake table
+  names its source with the lake in front (`my_data_lake.silver.vehicles`).
+  Rendered from `main` at `1fb52de` with dplyneage 0.3.1.9000, the README's
+  lineage chunk, whose models were named `"silver.vehicles"` and
+  `"gold.vehicle_efficiency"`, warned "Some source tables were not
+  stitched to similarly named models", drew two separate graphs, and
+  `lineage_upstream()` returned the silver column alone. With the models
+  named `"my_data_lake.silver.vehicles"` and
+  `"my_data_lake.gold.vehicle_efficiency"` the chunk gives one bronze to
+  silver to gold graph and no warning, and the node titles carry the
+  lake's name. The README does that, and every other printed result in it
+  came out as before. Not acted on: the clinical article draws one model,
+  which the live site still renders, but its sentence that the silver
+  recipes stitch with `extract_lineage(silver_recipes)` was not run
+  again; dplyneage's own ducklake articles were not rebuilt; and matching
+  a short model name to a lake-qualified source would be a change in
+  dplyneage. `devtools::build_readme()` (devtools 2.5.2) stops until
+  every development dependency is installed, the `Config/Needs/website`
+  packages and what they import included (carrier, lobstr, mirai, and
+  nanonext on that date).
 - **`codecov/project` compares line counts across covr versions**
   (2026-12-23). covr 4.1.0 reached CRAN on 2026-12-01 and counts 3,730
   lines in this package where 3.6.5 counted 4,370, with no change to the
