@@ -21,8 +21,9 @@
 #'
 #' @param ducklake_name Name for the ducklake, used as the database alias in DuckDB
 #' @param lake_path Directory where the Parquet data files are stored
-#'   (DuckLake's `DATA_PATH`). May be a local directory, created if it does
-#'   not exist yet, or an object-storage URI such as `"s3://bucket/path"`
+#'   (DuckLake's `DATA_PATH`). May be a local directory, which a call that
+#'   can create a lake creates if it does not exist yet, or an
+#'   object-storage URI such as `"s3://bucket/path"`
 #'   -- register credentials first with [create_storage_secret()]. For `"duckdb"` the catalog file lives in this
 #'   directory too by default; give `catalog_connection_string` to place it
 #'   elsewhere, which is how a local catalog pairs with remote data.
@@ -112,7 +113,8 @@
 #' @param create Create the lake when none exists at the catalog location
 #'   (default `TRUE`, DuckLake's `CREATE_IF_NOT_EXISTS`). Pass `FALSE` when
 #'   you mean to open an existing lake, so a mistyped path or name is an
-#'   error rather than a new, empty lake.
+#'   error rather than a new, empty lake. When the catalog is a local file,
+#'   the error names the file and nothing is created, see Details.
 #' @param quack_token Token of the Quack server that holds the catalog
 #'   (`"quack"` backend only), sent as DuckLake's `META_TOKEN` option. Like
 #'   `meta_encryption_key`, it is interpolated into the `ATTACH` statement
@@ -122,7 +124,8 @@
 #'   Without it DuckLake uses the backend's default schema: `main` for a
 #'   DuckDB or SQLite catalog, usually `public` for PostgreSQL. Lets several
 #'   lakes share one PostgreSQL database, each in its own schema. A SQLite
-#'   catalog has no schemas and refuses the option.
+#'   catalog has the one schema, `main`, and any other value is an error
+#'   there.
 #' @param author Author to record on snapshot 0, the creation snapshot, when
 #'   this call creates the lake. Defaults to the `ducklake.author` option
 #'   when it is set (see `?ducklake`), otherwise none. Not written for a
@@ -145,6 +148,17 @@
 #' a PostgreSQL or MySQL catalog, whether the lake already existed is read
 #' from the catalog after the attach (one snapshot, id 0, no metadata), so
 #' a lake another client created and never wrote to is labeled too.
+#'
+#' **A missing lake:** A call with `create = FALSE`, with
+#' `read_only = TRUE`, or pinned with `snapshot_version` or `snapshot_time`
+#' opens an existing lake and cannot create one. When the catalog is a
+#' local DuckDB or SQLite file that does not exist, such a call stops
+#' before the `ATTACH` with an error that names the file. It creates no
+#' directory and no file, and a transaction that is open stays usable.
+#' DuckLake refuses these attaches as well, but with `create = FALSE` or a
+#' pin it first creates an empty catalog file, which a later attach would
+#' take for an existing lake. A catalog on a server or on object storage
+#' cannot be checked beforehand, so there the refusal is DuckLake's.
 #'
 #' **Catalog formats:** This version of the package works with catalogs in
 #' the 1.0 and 1.1 formats. It reads DuckLake's metadata tables itself, and
@@ -305,8 +319,9 @@
 #'   meta_encryption_key = askpass::askpass("Catalog encryption key")
 #' )
 #'
-#' # A frozen view of the lake as of snapshot 12, e.g. to reproduce a report
-#' attach_ducklake("lake_v12", lake_path = "path/to/lake", snapshot_version = 12)
+#' # A frozen view of the lake as of snapshot 12, e.g. to reproduce a report.
+#' # A pinned attach opens an existing lake, under the name it was created with
+#' attach_ducklake("my_lake", lake_path = "path/to/lake", snapshot_version = 12)
 #'
 #' # A lake made with duckdb 1.5 is a 1.0 catalog and opens as it is. Once
 #' # every client is on duckdb 2.0: back it up, then attach once with
@@ -394,6 +409,17 @@ attach_ducklake <- function(ducklake_name, lake_path,
     }
   }
 
+  # DuckLake refuses any other schema on a SQLite catalog, but only after
+  # the ATTACH has created an empty catalog file
+  if (backend == "sqlite" && !is.null(metadata_schema) &&
+      !identical(metadata_schema, "main")) {
+    cli::cli_abort(c(
+      "{.arg metadata_schema} must be {.val main} for the {.val sqlite} backend, or left out.",
+      "x" = "Got {.val {metadata_schema}}.",
+      "i" = "A SQLite catalog has a single schema, so each lake needs a SQLite file of its own."
+    ))
+  }
+
   if (missing(lake_path) || is.null(lake_path)) {
     cli::cli_abort(c(
       "A {.arg lake_path} is required.",
@@ -403,10 +429,16 @@ attach_ducklake <- function(ducklake_name, lake_path,
   }
   lake_path <- normalize_lake_path(lake_path)
 
+  # DuckLake creates a lake only through a writable attach that is not
+  # pinned to a snapshot
+  can_create <- isTRUE(create) && !read_only &&
+    is.null(snapshot_version) && is.null(snapshot_time)
+
   # DuckDB cannot create a database file in a directory that does not
-  # exist, so when creating the lake is allowed, create the local lake
-  # directory (and the directory of a local catalog file) on demand
-  if (isTRUE(create)) {
+  # exist, so when the call can create a lake, create the local lake
+  # directory (and the directory of a local catalog file) on demand. An
+  # attach of an existing lake needs neither.
+  if (can_create) {
     ensure_local_dir(lake_path)
     if (backend %in% c("duckdb", "sqlite") && !is.null(catalog_connection_string)) {
       ensure_local_dir(dirname(catalog_connection_string))
@@ -449,6 +481,10 @@ attach_ducklake <- function(ducklake_name, lake_path,
   }
   catalog_existed <- !is.null(catalog_path) &&
     !is_remote_path(catalog_path) && file.exists(catalog_path)
+  # A local catalog file that is not there. A catalog on a server or on
+  # object storage cannot be checked from here, so it is never "missing".
+  catalog_missing <- !is.null(catalog_path) &&
+    !is_remote_path(catalog_path) && !catalog_existed
 
   if (backend == "mysql") {
     cli::cli_warn(c(
@@ -482,6 +518,28 @@ attach_ducklake <- function(ducklake_name, lake_path,
     return(invisible(NULL))
   }
 
+  # DuckLake refuses these calls too, but with create = FALSE or a pin only
+  # after it has created the catalog file, and the empty file would pass
+  # for an existing lake at the next attach. Its failed ATTACH also aborts
+  # a caller's open transaction. So the call stops before any statement.
+  if (catalog_missing && !can_create) {
+    why <- if (!isTRUE(create)) {
+      "{.code create = FALSE} opens an existing lake and does not create one."
+    } else if (read_only) {
+      "A {.code read_only = TRUE} attach opens an existing lake and cannot create one."
+    } else {
+      pin <- if (!is.null(snapshot_version)) "snapshot_version" else "snapshot_time"
+      "An attach pinned with {.arg {pin}} opens an existing lake and cannot create one."
+    }
+    cli::cli_abort(c(
+      "Cannot find a catalog file at {.path {catalog_path}}.",
+      "x" = why,
+      "i" = if (backend == "duckdb" && is.null(catalog_connection_string)) {
+        "The catalog file is looked for in {.arg lake_path} under the lake's name, so check {.arg lake_path} and {.arg ducklake_name}."
+      }
+    ))
+  }
+
   # Load required extensions (ducklake + backend-specific + crypto/remote IO)
   ensure_extensions(
     backend,
@@ -498,9 +556,7 @@ attach_ducklake <- function(ducklake_name, lake_path,
   # does not exist yet. An existing catalog in an older format would be
   # refused without a migration, so it gets no version.
   if (is.null(ducklake_version) &&
-      (isTRUE(automatic_migration) ||
-         (!is.null(catalog_path) && !is_remote_path(catalog_path) &&
-            !catalog_existed))) {
+      (isTRUE(automatic_migration) || catalog_missing)) {
     ducklake_version <- supported_formats[length(supported_formats)]
   }
 
@@ -520,10 +576,9 @@ attach_ducklake <- function(ducklake_name, lake_path,
                                   quack_token = quack_token)
   db_execute(attach_sql)
 
-  # Whether this call may have created the lake: not on a read-only or
-  # pinned attach, and not when the catalog was already there
-  may_have_created <- isTRUE(create) && !read_only &&
-    is.null(snapshot_version) && is.null(snapshot_time) && !catalog_existed
+  # Whether this call may have created the lake: not when the catalog was
+  # already there
+  may_have_created <- can_create && !catalog_existed
 
   # Checked before USE: a refusal detaches the lake, DuckDB does not detach
   # the database in use, and a failed statement aborts a caller's open

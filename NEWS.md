@@ -46,6 +46,22 @@
   because the package cannot tell before attaching whether the lake
   exists; pass `ducklake_version = "1.1"` there.
 
+* `attach_ducklake()` stops before the `ATTACH` when the catalog is a local
+  DuckDB or SQLite file that does not exist and the call cannot create a
+  lake: with `create = FALSE`, with `read_only = TRUE`, or pinned with
+  `snapshot_version` or `snapshot_time`. The error names the file. With
+  `create = FALSE` or a pin, DuckLake's own refusal came after it had
+  created an empty catalog file, and the next `attach_ducklake()` at that
+  path took the file for a lake that already existed: it left snapshot 0
+  unlabeled and named no catalog format. Such a call now writes no file
+  and creates no lake directory, and a transaction that is open stays
+  usable, where the failed `ATTACH` aborted it. A catalog on a server or
+  on object storage cannot be checked beforehand and is left to DuckLake.
+
+* `attach_ducklake()` refuses a `metadata_schema` other than `"main"` for
+  a SQLite catalog, which has that one schema. DuckLake refuses it too,
+  but only after creating an empty catalog file.
+
 * A time-travel timestamp in the future is refused before the query runs.
   DuckLake 1.1 rejects it, and through dbplyr the refusal surfaced as
   "Can't query fields" when the lazy table was first used.
