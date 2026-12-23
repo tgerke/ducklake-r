@@ -58,6 +58,10 @@
   usable, where the failed `ATTACH` aborted it. A catalog on a server or
   on object storage cannot be checked beforehand and is left to DuckLake.
 
+* `attach_ducklake()` refuses a `metadata_schema` other than `"main"` for
+  a SQLite catalog, which has that one schema. DuckLake refuses it too,
+  but only after creating an empty catalog file.
+
 * A time-travel timestamp in the future is refused before the query runs.
   DuckLake 1.1 rejects it, and through dbplyr the refusal surfaced as
   "Can't query fields" when the lazy table was first used.

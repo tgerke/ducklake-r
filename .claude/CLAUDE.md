@@ -894,6 +894,19 @@
   loaded) and made a `sqlite:` directory tree under the working
   directory. R never finds a file at that string, so the pin names 1.1
   on every such attach and the three non-creating calls now refuse it.
+- **`metadata_schema` on a SQLite catalog is refused in R unless it is
+  `"main"`** (2026-12-23, approved with the entry above). Confirmed on
+  DuckDB 2.0.1 with sqlite_scanner `ce0987fda4`: `METADATA_SCHEMA 'main'`
+  attaches a new and an existing SQLite catalog, with the metadata tables
+  at `__ducklake_metadata_<lake>.main` as without the option. Any other
+  name fails with "SQLite databases do not support creating new schemas",
+  and `'MAIN'` or `'Main'` with "SQLite databases only have a single
+  schema - "main"", so the comparison in R is exact. With `'study_a'` on
+  a catalog file that does not exist yet, the failed attach leaves a
+  0-byte file, and the next `attach_ducklake()` skipped the label and the
+  version as in the entry above. Other failed creating attaches were
+  tried and leave nothing: an unknown option, `DUCKLAKE_VERSION '9.9'`,
+  and a negative `DATA_INLINING_ROW_LIMIT`.
 - **`codecov/project` compares line counts across covr versions**
   (2026-12-23). covr 4.1.0 reached CRAN on 2026-12-01 and counts 3,730
   lines in this package where 3.6.5 counted 4,370, with no change to the

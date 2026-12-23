@@ -124,7 +124,8 @@
 #'   Without it DuckLake uses the backend's default schema: `main` for a
 #'   DuckDB or SQLite catalog, usually `public` for PostgreSQL. Lets several
 #'   lakes share one PostgreSQL database, each in its own schema. A SQLite
-#'   catalog has no schemas and refuses the option.
+#'   catalog has the one schema, `main`, and any other value is an error
+#'   there.
 #' @param author Author to record on snapshot 0, the creation snapshot, when
 #'   this call creates the lake. Defaults to the `ducklake.author` option
 #'   when it is set (see `?ducklake`), otherwise none. Not written for a
@@ -405,6 +406,17 @@ attach_ducklake <- function(ducklake_name, lake_path,
         "{.arg meta_encryption_key} must be a single, non-empty string."
       )
     }
+  }
+
+  # DuckLake refuses any other schema on a SQLite catalog, but only after
+  # the ATTACH has created an empty catalog file
+  if (backend == "sqlite" && !is.null(metadata_schema) &&
+      !identical(metadata_schema, "main")) {
+    cli::cli_abort(c(
+      "{.arg metadata_schema} must be {.val main} for the {.val sqlite} backend, or left out.",
+      "x" = "Got {.val {metadata_schema}}.",
+      "i" = "A SQLite catalog has a single schema, so each lake needs a SQLite file of its own."
+    ))
   }
 
   if (missing(lake_path) || is.null(lake_path)) {

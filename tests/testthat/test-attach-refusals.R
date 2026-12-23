@@ -1,7 +1,8 @@
-# attach_ducklake() refuses, before the ATTACH, a call that cannot create a
-# lake (create = FALSE, read_only = TRUE, or a snapshot pin) when its local
-# catalog file does not exist. DuckLake refuses such a call as well, with
-# create = FALSE or a pin after it has created an empty catalog file.
+# attach_ducklake() refuses two kinds of call before the ATTACH: one that
+# cannot create a lake (create = FALSE, read_only = TRUE, or a snapshot
+# pin) when its local catalog file does not exist, and a metadata_schema
+# other than "main" on a SQLite catalog. DuckLake refuses them as well, all
+# but the read-only one after it has created an empty catalog file.
 
 # A lake that does not exist, alone under a root, so that anything a call
 # leaves behind shows in a listing of the root
@@ -337,4 +338,30 @@ test_that("a catalog file that holds no lake is DuckLake's to refuse", {
   )
   expect_false(lake$name %in% attached_databases())
   expect_null(get_ducklake_env()$lakes[[lake$name]])
+})
+
+test_that("metadata_schema on a SQLite catalog is refused unless it is main", {
+  skip_if_not_installed("duckdb")
+  lake <- missing_lake_spec()
+  on.exit(cleanup_missing_lake(lake), add = TRUE)
+
+  # DuckLake accepts the lowercase spelling only
+  for (schema in c("study_a", "MAIN")) {
+    err <- expect_error(
+      attach_sqlite(lake, metadata_schema = schema),
+      "metadata_schema"
+    )
+    expect_match(one_line(err), paste0('"', schema, '"'), fixed = TRUE)
+  }
+  expect_length(left_under(lake$root), 0)
+})
+
+test_that("a SQLite catalog takes metadata_schema = \"main\"", {
+  skip_if_no_ducklake()
+  lake <- missing_lake_spec()
+  on.exit(cleanup_missing_lake(lake), add = TRUE)
+
+  attach_sqlite(lake, metadata_schema = "main", author = "Data Engineer")
+  expect_equal(get_ducklake_env()$lakes[[lake$name]]$metadata_schema, "main")
+  expect_equal(list_table_snapshots()$author, "Data Engineer")
 })

@@ -140,7 +140,8 @@ holds this lake's metadata tables (DuckLake's \code{METADATA_SCHEMA}).
 Without it DuckLake uses the backend's default schema: \code{main} for a
 DuckDB or SQLite catalog, usually \code{public} for PostgreSQL. Lets several
 lakes share one PostgreSQL database, each in its own schema. A SQLite
-catalog has no schemas and refuses the option.}
+catalog has the one schema, \code{main}, and any other value is an error
+there.}
 
 \item{quack_token}{Token of the Quack server that holds the catalog
 (\code{"quack"} backend only), sent as DuckLake's \code{META_TOKEN} option. Like
