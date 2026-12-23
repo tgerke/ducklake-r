@@ -272,12 +272,14 @@ list_table_snapshots("cars")
 
 The queries above travel one table at a time. To freeze *everything*, say
 to re-run a report exactly as it stood at a submission milestone, attach
-the lake pinned to a snapshot:
+the lake pinned to a snapshot. The lake keeps the name it was created
+with, which is where its catalog file is looked for:
 
 ```{r pinned-attach, eval=FALSE}
+detach_ducklake("time_travel_demo")
 attach_ducklake(
-  "cars_milestone",
-  lake_path = "~/data/lake",
+  "time_travel_demo",
+  lake_path = vignette_temp_dir,
   snapshot_version = 2
 )
 ```

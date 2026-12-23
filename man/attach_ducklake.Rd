@@ -360,8 +360,9 @@ attach_ducklake(
   meta_encryption_key = askpass::askpass("Catalog encryption key")
 )
 
-# A frozen view of the lake as of snapshot 12, e.g. to reproduce a report
-attach_ducklake("lake_v12", lake_path = "path/to/lake", snapshot_version = 12)
+# A frozen view of the lake as of snapshot 12, e.g. to reproduce a report.
+# A pinned attach opens an existing lake, under the name it was created with
+attach_ducklake("my_lake", lake_path = "path/to/lake", snapshot_version = 12)
 
 # A lake made with duckdb 1.5 is a 1.0 catalog and opens as it is. Once
 # every client is on duckdb 2.0: back it up, then attach once with

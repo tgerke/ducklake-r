@@ -894,6 +894,12 @@
   loaded) and made a `sqlite:` directory tree under the working
   directory. R never finds a file at that string, so the pin names 1.1
   on every such attach and the three non-creating calls now refuse it.
+  The help page and `vignette("time-travel")` showed a pinned attach
+  under a new name (`"lake_v12"`), which looks for `lake_v12.ducklake`
+  and so never opened the lake; both now use the lake's own name.
+  Another name works with `catalog_connection_string` when the lake is
+  not attached under its own name in the session, and fails with "Unique
+  file handle conflict" when it is.
 - **`metadata_schema` on a SQLite catalog is refused in R unless it is
   `"main"`** (2026-12-23, approved with the entry above). Confirmed on
   DuckDB 2.0.1 with sqlite_scanner `ce0987fda4`: `METADATA_SCHEMA 'main'`
