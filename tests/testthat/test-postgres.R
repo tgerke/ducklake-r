@@ -211,6 +211,38 @@ test_that("an attach inside a transaction skips the label and leaves writes work
   expect_true(is_blank(snapshot_zero()))
 })
 
+test_that("a SQLite lake created beside a PostgreSQL attachment gets its label", {
+  # With a PostgreSQL database attached to the session and the new lake as
+  # the database in use, the label's UPDATE fails on a SQLite catalog with
+  # "database is locked" (DuckDB 2.0.1), which is why attach_ducklake()
+  # writes the label before USE
+  catalog <- new_postgres_catalog()
+  on.exit(drop_postgres_catalog(catalog), add = TRUE)
+  attach_postgres_lake(catalog)
+
+  dir <- tempfile("beside_postgres_")
+  dir.create(file.path(dir, "data"), recursive = TRUE)
+  name <- paste0("sqlake_", sample.int(.Machine$integer.max, 1))
+  on.exit(
+    {
+      tryCatch(detach_ducklake(name), error = function(e) NULL)
+      unlink(dir, recursive = TRUE)
+    },
+    add = TRUE, after = FALSE
+  )
+
+  expect_no_warning(attach_ducklake(
+    name,
+    lake_path = file.path(dir, "data"),
+    backend = "sqlite",
+    catalog_connection_string = file.path(dir, "metadata.sqlite"),
+    author = "Data Engineer"
+  ))
+  zero <- snapshot_zero(name)
+  expect_equal(zero$author, "Data Engineer")
+  expect_equal(zero$commit_message, "Create lake")
+})
+
 # --- Metadata readers and writers ---
 
 test_that("set_snapshot_metadata() reads and writes a PostgreSQL catalog", {
