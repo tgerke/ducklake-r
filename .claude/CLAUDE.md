@@ -29,7 +29,12 @@
   data-modifying CTEs that return rows do not work there); triggers and
   `CHECK` constraints are refused on lake tables; the widening set grew
   (integers to `HUGEINT`/`FLOAT`/`DOUBLE`, `TIMESTAMP` to `TIMESTAMPTZ`,
-  `"NULL"` to any scalar type).
+  `"NULL"` to any scalar type). Rechecked on DuckDB 2.0.1 (2026-12-23):
+  unchanged, with `PRIMARY KEY` and `UNIQUE` refused as well. A `MERGE`
+  whose source has several rows for one target row succeeds there; the
+  2.0.1 release post says 2.0.0 raised an error and that 2.1 will change
+  it again, and the `merge_into()` docs already say to keep source keys
+  unique.
 - ATTACH behavior confirmed empirically (2026-08-27): `META_`-prefixed
   ATTACH options are forwarded to the catalog database, so
   `META_ENCRYPTION_KEY` encrypts a duckdb-format catalog
@@ -112,10 +117,13 @@
   so a `READ_ONLY` attach fails on the ALTER), writes no snapshot, is a
   no-op on a 1.1 lake, and `DUCKLAKE_VERSION '1.0'` afterwards fails with
   "Cannot downgrade a DuckLake catalog". SQLite catalogs behave the same.
-  DuckDB's global `ducklake_default_version` setting supplies the version
-  when the option is absent, for existing catalogs too, and set to `'1.0'`
-  it keeps `AUTOMATIC_MIGRATION` from migrating; the package does not
-  touch it. 1.1 reserves column names starting with `_ducklake_`, and a
+  DuckDB's global `ducklake_default_version` setting supplied the version
+  when the option was absent, for existing catalogs too, and set to `'1.0'`
+  it kept `AUTOMATIC_MIGRATION` from migrating. Since the extension build
+  for DuckDB 2.0.1 (`08089b16dc`, confirmed 2026-12-23) it applies to new
+  catalogs only: an existing 1.1 catalog attaches under `'1.0'`, and
+  `AUTOMATIC_MIGRATION` migrates a 1.0 catalog despite it. The package
+  does not touch the setting. 1.1 reserves column names starting with `_ducklake_`, and a
   migration that meets one in an inlined table stops until the column is
   renamed and the inlined data flushed on a 1.0 attach.
 - **`migrate_ducklake()` was considered and declined** (2026-10-21). The
@@ -162,7 +170,10 @@
 - **Schema-qualified names go through `dbplyr::tbl_sql()` with a quoted
   `I()` path**, because the duckdb driver's `tbl()` method wraps any
   dotted name it cannot find as a literal table name in raw SQL, which
-  `rows_*()` cannot write to.
+  `rows_*()` cannot write to. duckdb-r 2.0.1 leaves `I()` names to dbplyr,
+  and `rows_insert(in_place = TRUE)` writes to `tbl(con, I("lake.a.b.t"))`
+  (confirmed 2026-12-23), so the driver's reason is gone for `I()` paths;
+  the `tbl_sql()` route was kept as it is.
 - **Windows (`windows_amd64_mingw`, what duckdb-r uses)**: `sqlite_scanner`,
   `httpfs`, `quack`, and `ducklake` exist; `postgres`, `mysql`, `aws`, and
   `azure` do not (checked 2026-09-04 for v1.5.1 and v1.5.5, and
@@ -522,15 +533,15 @@
   (`lake.sales.europe.orders`), which DuckDB 2.0 accepts in `SELECT`,
   `AT`, `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `ALTER TABLE`, `CREATE`/`DROP
   TABLE`, `CREATE OR REPLACE`/`DROP VIEW` (all confirmed on 2.0.0). The
-  exception is `COMMENT ON TABLE/VIEW/COLUMN`: its parser takes at most
-  three qualifiers (`catalog.schema.name`; "Too many qualifications found"
-  otherwise), so `comment_target_sql()` writes `lake.schema.table` for a
-  top-level schema, `schema.sub.table` without the lake for one level of
-  nesting (resolved in the current database, which must be the lake), and
-  refuses deeper tables; `store_column_labels()` warns and drops labels
-  there instead of failing the load. Reported upstream as
-  duckdb/duckdb#27663 (2026-10-22); revisit the limit when it is
-  answered. Facts confirmed on DuckDB 2.0.0 with DuckLake 1.1:
+  exception on 2.0.0 was `COMMENT ON TABLE/VIEW/COLUMN`, whose parser took
+  at most three qualifiers ("Too many qualifications found"), reported
+  upstream as duckdb/duckdb#27663 and fixed in DuckDB 2.0.1
+  (duckdb/duckdb#27710). With the 2.0.1 floor the comment statements take
+  the `table_sql()` path like every other statement (confirmed 2026-12-23
+  for 4-, 5-, and 6-part targets on tables, columns, and views), so
+  `comment_target_sql()`, the refusal of deeper tables, the dropped-label
+  warning in `store_column_labels()`, and the need for the lake to be the
+  current database are gone. Facts confirmed on DuckDB 2.0.0 with DuckLake 1.1:
   `CREATE SCHEMA IF NOT EXISTS a.b` fails when `a` is missing, so
   `create_schema()` creates parents outermost first; `DROP SCHEMA a`
   refuses when children exist ("entries that depend on it"), and `CASCADE`
@@ -603,12 +614,12 @@
   `%d` integers, and new metadata queries must do the same. Queries on
   DuckDB's catalog functions (`duckdb_tables()` and friends) may keep
   parameters.
-  DuckDB 2.0's `CONNECT qk` breaks the duckdb R client: every statement
-  after it, `USE memory` included, fails with "INTERNAL Error: PREPARE
+  DuckDB 2.0.0's `CONNECT qk` broke the duckdb R client: every statement
+  after it, `USE memory` included, failed with "INTERNAL Error: PREPARE
   succeeded but the prepared statement was not registered", so `CONNECT`
-  is not wrapped and the docs say not to run it. That is engine bug
-  duckdb/duckdb#27269 (open since 2026-10-14, confirmed 2026-10-22 on
-  duckdb-r 2.0.0 and the 2.0.0 CLI): under a CONNECT binding
+  was not wrapped and the docs said not to run it. That was engine bug
+  duckdb/duckdb#27269 (confirmed 2026-10-22 on duckdb-r 2.0.0 and the
+  2.0.0 CLI, fixed in 2.0.1): under a CONNECT binding
   `ClientContext::PrepareInternal` forwards the statement to the remote
   and registers nothing locally, so every client that prepares fails
   (duckdb-r prepares all statements; the CLI does not and works), a
@@ -617,7 +628,17 @@
   CLI's SQL `PREPARE` as well and is quack-extension behaviour, filed as
   duckdb/duckdb-quack#323 (open since 2026-10-04: remote pushdown ships
   the `$1`/`?` placeholders without their values). Neither wants a
-  duckdb-r issue.
+  duckdb-r issue. Rechecked on duckdb-r 2.0.1 (2026-12-23): `CONNECT`, a
+  read of a served table, `DISCONNECT`, and `USE` all work from R, and
+  bound parameters still fail on a Quack attachment and under `CONNECT`
+  (#323 still open, so the metadata queries keep their literals).
+  `CONNECT` stays unwrapped for another reason now: a connected session
+  runs its statements on the server, where the lakes attached locally do
+  not exist, so `list_ducklake_tables()`, a `collect()` on a lake table,
+  and `create_table()` fail until `DISCONNECT`, after which they work
+  again. The DuckLake docs dropped "experimental" from the Quack catalog
+  option on 2026-11-03; the package's docs no longer attribute the label
+  to DuckLake and still carry it, pending a decision.
   `quack_serve()` on 2.0 never leaves a server open: with no `token` it
   uses the default Quack secret or generates a random token and returns
   it (`listen_uri`, `listen_url`, `auth_token`); `secret = name`,
@@ -695,3 +716,22 @@
   (`study1.bronze`), which the issue's two-part name split could not
   express; a project-local factory over `create_table(replace = TRUE)`
   and string names is the suggested alternative.
+- **December 2026 upstream review** (2026-12-23). What duckdb 2.0.1
+  changed here and what the DuckLake 2.0 preview docs describe are written
+  up in `.claude/research/2026-12-23-duckdb-2.0.1-ducklake-2.0-preview.md`.
+  Two points from it shape later work. DuckLake 2.0 needs DuckDB 2.1
+  (first half of 2027), and its catalog format drops `end_snapshot` from
+  every catalog table in favor of `ducklake_*_visibility` tables, adds
+  `branch_id` throughout, and makes snapshot ids unique per branch, so
+  every metadata query here that filters on `end_snapshot` fails on a 2.0
+  catalog; new catalogs will default to 2.0 and existing ones keep their
+  format. And a guard in `attach_ducklake()` that refuses a catalog
+  format the package does not know was recommended for 1.0.0 and is not
+  decided.
+- **`codecov/project` compares line counts across covr versions**
+  (2026-12-23). covr 4.1.0 reached CRAN on 2026-12-01 and counts 3,730
+  lines in this package where 3.6.5 counted 4,370, with no change to the
+  code. The first PR measured after such a release fails `codecov/project`
+  against a base measured before it (94.07% against 94.59% for
+  tgerke/ducklake-r#92, which touched no R code); the check is not
+  required, and main's next push run sets a comparable base.

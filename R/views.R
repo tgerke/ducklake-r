@@ -100,14 +100,14 @@ create_view <- function(.data, view_name, replace = TRUE) {
       db_execute(
         sprintf(
           "COMMENT ON VIEW %s IS %s;",
-          comment_target_sql(view_name, conn), quote_sql(comment)
+          table_sql(view_name, conn), quote_sql(comment)
         ),
         conn = conn
       )
     }
     column_comments <- column_comments[names(column_comments) %in% colnames(.data)]
     if (length(column_comments) > 0) {
-      target <- comment_target_sql(view_name, conn)
+      target <- table_sql(view_name, conn)
       for (col in names(column_comments)) {
         db_execute(
           sprintf(

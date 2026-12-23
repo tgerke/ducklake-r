@@ -57,10 +57,11 @@ work with a lake whose catalog a Quack server holds open, attach it with
 \code{attach_ducklake(backend = "quack")} instead.
 
 DuckDB 2.0's \code{CONNECT} statement, which points a whole session at a
-server, is not used here and should not be run on the package's
-connection: on the duckdb R client it leaves the connection unable to
-prepare any further statement
-(\url{https://github.com/duckdb/duckdb/issues/27269}).
+server until \code{DISCONNECT}, is not used here. While a session is connected
+that way its statements run on the server, where the lakes attached to
+the local session do not exist, so ducklake's functions fail until it
+disconnects, and a statement with bound parameters fails as well
+(\url{https://github.com/duckdb/duckdb-quack/issues/323}).
 }
 \examples{
 \dontrun{

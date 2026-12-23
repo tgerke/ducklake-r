@@ -152,9 +152,11 @@ attach the lake itself through its served catalog as the section after next
 shows.
 
 DuckDB 2.0 also has a `CONNECT` statement that points a whole session at a
-server. Leave it alone on the package's connection: on the duckdb R client it
-breaks every statement that follows, with no way back short of a new
-connection ([duckdb/duckdb#27269](https://github.com/duckdb/duckdb/issues/27269)).
+server until `DISCONNECT` brings it back. The package does not use it. While a
+session is connected that way its statements run on the server, where the
+lakes attached to your own session do not exist, so ducklake's functions fail
+until you disconnect, and a statement with bound parameters fails as well
+([duckdb/duckdb-quack#323](https://github.com/duckdb/duckdb-quack/issues/323)).
 
 ## Serving a lake of your own
 

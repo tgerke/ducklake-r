@@ -176,8 +176,7 @@ Schemas nest, one level per dot: `create_schema("staging.imports")` makes
 the tables inside are named `"staging.imports.cars_raw"`. Every listing
 reports the full path, so a `cars_raw` in `staging` and one in
 `staging.imports` stay apart. Comments and variable labels reach a table
-one level deep and no deeper, a limit of DuckDB's `COMMENT ON` statement
-rather than of DuckLake.
+at any depth.
 
 ```{r nested-schemas}
 create_schema("staging.imports")

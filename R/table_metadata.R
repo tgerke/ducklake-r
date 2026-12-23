@@ -294,7 +294,7 @@ reapply_table_comments <- function(meta, columns, already_set = character(),
   if (nrow(comments) == 0) {
     return(invisible(NULL))
   }
-  quoted <- comment_target_sql(meta$table_name, conn)
+  quoted <- table_sql(meta$table_name, conn)
 
   for (i in seq_len(nrow(comments))) {
     type <- comments$object_type[[i]]

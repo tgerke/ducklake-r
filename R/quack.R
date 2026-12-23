@@ -5,8 +5,11 @@
 # helpers install the extension, connect to a remote Quack server, run one-off
 # remote queries, and serve the current session (including any attached
 # DuckLake) to other clients. DuckDB 2.0's CONNECT statement, which routes a
-# whole session to a server, is not wrapped: on the duckdb R client it leaves
-# the connection unable to prepare any further statement (duckdb/duckdb#27269).
+# whole session to a server, is not wrapped: the package works on lakes
+# attached to the local session, which a connected session cannot see, and a
+# statement with bound parameters fails there (duckdb/duckdb-quack#323). On
+# DuckDB 2.0.0 CONNECT also left the R client unable to prepare any statement
+# (duckdb/duckdb#27269, fixed in 2.0.1).
 
 #' Install the Quack extension
 #'
@@ -55,10 +58,11 @@ install_quack <- function(load = TRUE) {
 #' `attach_ducklake(backend = "quack")` instead.
 #'
 #' DuckDB 2.0's `CONNECT` statement, which points a whole session at a
-#' server, is not used here and should not be run on the package's
-#' connection: on the duckdb R client it leaves the connection unable to
-#' prepare any further statement
-#' (<https://github.com/duckdb/duckdb/issues/27269>).
+#' server until `DISCONNECT`, is not used here. While a session is connected
+#' that way its statements run on the server, where the lakes attached to
+#' the local session do not exist, so ducklake's functions fail until it
+#' disconnects, and a statement with bound parameters fails as well
+#' (<https://github.com/duckdb/duckdb-quack/issues/323>).
 #'
 #' @param quack_name Name for the attached remote catalog, used as the database
 #'   alias in DuckDB.
