@@ -326,23 +326,12 @@ register_temp_view <- function(data, table_name, conn) {
 }
 
 #' Store column labels as comments, in the open transaction
-#'
-#' A table nested two or more schema levels deep cannot be commented (see
-#' `comment_target_sql()`); its labels are dropped with a warning rather
-#' than failing the load.
 #' @noRd
 store_column_labels <- function(table_name, column_labels, conn) {
   if (length(column_labels) == 0) {
     return(invisible(NULL))
   }
-  if (!comments_reachable(table_name)) {
-    cli::cli_warn(c(
-      "The {length(column_labels)} column label{?s} of {.val {table_name}} could not be stored.",
-      "i" = "DuckDB's {.code COMMENT ON} cannot name a table nested more than one schema level deep."
-    ))
-    return(invisible(NULL))
-  }
-  target <- comment_target_sql(table_name, conn)
+  target <- table_sql(table_name, conn)
   for (col in names(column_labels)) {
     db_execute(
       sprintf(

@@ -39,7 +39,7 @@
 #' unlink(lake_dir, recursive = TRUE)
 set_table_comment <- function(table_name, comment) {
   conn <- get_ducklake_connection()
-  quoted <- comment_target_sql(table_name, conn)
+  quoted <- table_sql(table_name, conn)
   object <- if (is_lake_view(table_name, conn)) "view" else "table"
 
   db_execute(
@@ -130,7 +130,7 @@ set_column_comments <- function(table_name, ...) {
     )
   }
 
-  target <- comment_target_sql(table_name, conn)
+  target <- table_sql(table_name, conn)
   statements <- vapply(
     names(comments),
     function(col) {

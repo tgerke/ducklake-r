@@ -457,6 +457,10 @@ resolve_table_ref <- function(table_name, schema_name = NULL) {
 #' schema path from being read as an attached catalog of the same name,
 #' which is how DuckDB resolves an unqualified first component.
 #'
+#' `COMMENT ON` takes the same path. DuckDB 2.0.0 capped its target at
+#' three qualifiers (duckdb/duckdb#27663, fixed in 2.0.1), which is one
+#' reason the package needs 2.0.1.
+#'
 #' @param table_name A table or view name, optionally qualified.
 #' @param conn A DBI connection.
 #' @param ducklake_name The lake, when the caller has resolved it already.
@@ -478,49 +482,6 @@ table_sql <- function(table_name, conn = get_ducklake_connection(),
   )
 }
 
-#' Render the target of a COMMENT ON statement
-#'
-#' DuckDB's `COMMENT ON` parser takes at most three qualifiers
-#' (`catalog.schema.name`), so a table in a nested schema cannot be spelled
-#' with its lake. A top-level schema is written `lake.schema.table`; one
-#' level of nesting is written `schema.sub.table` and resolves in the
-#' current database, which must be the lake; anything deeper has no
-#' spelling at all, and `comments_reachable()` says so ahead of time.
-#'
-#' @inheritParams table_sql
-#' @returns A quoted identifier path.
-#' @noRd
-comment_target_sql <- function(table_name, conn = get_ducklake_connection(),
-                               ducklake_name = NULL) {
-  ref <- resolve_table_ref(table_name)
-  lake <- ref$lake
-  if (is.null(lake)) {
-    lake <- infer_ducklake_name(ducklake_name, conn)
-  }
-  schema <- if (is.null(ref$schema)) "main" else ref$schema
-  depth <- schema_depth(schema)
-  if (depth == 1) {
-    return(quote_ident(paste(lake, schema, ref$table, sep = "."), conn))
-  }
-  if (depth > 2) {
-    cli::cli_abort(c(
-      "DuckDB cannot comment on {.val {table_name}}: {.code COMMENT ON} takes at most two schema levels.",
-      "i" = "Schema {.val {schema}} is nested {depth - 1} levels deep. Comments and labels reach tables one level deep, such as {.val sales.europe.orders}."
-    ))
-  }
-  current <- tryCatch(
-    DBI::dbGetQuery(conn, "SELECT current_database() AS db")$db,
-    error = function(e) NA_character_
-  )
-  if (!identical(current, lake)) {
-    cli::cli_abort(c(
-      "Commenting on {.val {table_name}} needs {.val {lake}} to be the current database.",
-      "i" = "{.code COMMENT ON} cannot name the lake of a table in a nested schema. {.fun attach_ducklake} makes a lake current, as does {.code USE {lake}}."
-    ))
-  }
-  quote_ident(paste(schema, ref$table, sep = "."), conn)
-}
-
 #' A table name with its schema spelled out, `main` when none was given
 #'
 #' For the readers that take an unqualified name as that table name in
@@ -529,22 +490,6 @@ comment_target_sql <- function(table_name, conn = get_ducklake_connection(),
 qualify_table_name <- function(table_name) {
   ref <- resolve_table_ref(table_name)
   paste(c(if (is.null(ref$schema)) "main" else ref$schema, ref$table), collapse = ".")
-}
-
-#' Can comments (and so labels) be stored on this table at all?
-#'
-#' `FALSE` for a table nested two or more schema levels deep, which
-#' DuckDB's `COMMENT ON` cannot name.
-#' @noRd
-comments_reachable <- function(table_name) {
-  ref <- resolve_table_ref(table_name)
-  is.null(ref$schema) || schema_depth(ref$schema) <= 2
-}
-
-#' Number of components in a dotted schema path
-#' @noRd
-schema_depth <- function(schema) {
-  length(strsplit(schema, ".", fixed = TRUE)[[1]])
 }
 
 #' A recursive CTE giving every schema of a lake with its full path

@@ -162,8 +162,8 @@
 #' commits go through it, and the clients read and write the Parquet files
 #' themselves, so `lake_path` must be storage the server and every client
 #' can reach by the same path, such as a mounted share or an object store.
-#' DuckLake marks this catalog experimental. Backups of the catalog are the
-#' server's DuckDB file; [backup_ducklake()] copies the data files only.
+#' Backups of the catalog are the server's DuckDB file; [backup_ducklake()]
+#' copies the data files only.
 #'
 #' For credential management with PostgreSQL or MySQL, consider DuckDB's
 #' built-in secrets manager instead of embedding credentials in the connection

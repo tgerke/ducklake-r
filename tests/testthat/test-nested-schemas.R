@@ -35,19 +35,9 @@ test_that("split_table_name reads paths and strips an attached lake's name", {
     ducklake:::table_sql("orders", lake$conn),
     quote(paste0(lake$ducklake_name, ".main.orders"))
   )
-  # COMMENT ON takes three qualifiers at most: the lake for a top-level
-  # schema, no lake for one level of nesting
   expect_equal(
-    ducklake:::comment_target_sql("sales.orders", lake$conn),
-    quote(paste0(lake$ducklake_name, ".sales.orders"))
-  )
-  expect_equal(
-    ducklake:::comment_target_sql("sales.europe.orders", lake$conn),
-    quote("sales.europe.orders")
-  )
-  expect_error(
-    ducklake:::comment_target_sql("sales.europe.north.orders", lake$conn),
-    "two schema levels"
+    ducklake:::table_sql("sales.europe.north.orders", lake$conn),
+    quote(paste0(lake$ducklake_name, ".sales.europe.north.orders"))
   )
 })
 
@@ -203,26 +193,55 @@ test_that("rewrites, options, and the change feed follow a nested table", {
   expect_false(any(opts$option_name == "auto_compact"))
 })
 
-test_that("comments on a table nested two levels deep are refused clearly", {
+test_that("comments and labels reach a table at any depth", {
   skip_if_not_installed("duckdb")
   skip_if_not_installed("dplyr")
 
   lake <- create_temp_ducklake()
   on.exit(cleanup_temp_ducklake(lake), add = TRUE)
   suppressMessages(create_schema("sales.europe.north"))
+  deep <- "sales.europe.north.deep"
 
+  # DuckDB 2.0.0's COMMENT ON took three qualifiers at most
+  # (duckdb/duckdb#27663), so labels this deep were dropped with a warning
   df <- data.frame(id = 1:2, v = 1:2)
   attr(df$v, "label") <- "Value"
-  # DuckDB's COMMENT ON takes three qualifiers, so the labels are dropped
-  # rather than the load failing
-  expect_warning(create_table(df, "sales.europe.north.deep"), "could not be stored")
-  expect_equal(nrow(dplyr::collect(get_ducklake_table("sales.europe.north.deep"))), 2)
-  expect_error(set_table_comment("sales.europe.north.deep", "x"), "two schema levels")
-  expect_error(set_column_comments("sales.europe.north.deep", v = "x"), "two schema levels")
+  expect_no_warning(suppressMessages(create_table(df, deep)))
+  suppressMessages({
+    set_table_comment(deep, "Deep table")
+    set_column_comments(deep, id = "Identifier")
+  })
+  read_comments <- function(name) {
+    comments <- get_table_comments(name)
+    comments <- comments[order(comments$object_type, comments$column_name), ]
+    stats::setNames(comments$comment, ifelse(
+      is.na(comments$column_name), comments$object_type, comments$column_name
+    ))
+  }
+  expected <- c(id = "Identifier", v = "Value", table = "Deep table")
+  expect_equal(read_comments(deep), expected)
 
-  # one level deep is within reach
-  suppressMessages(create_table(df, "sales.europe.ok"))
-  expect_equal(get_table_comments("sales.europe.ok")$comment, "Value")
+  # A rewrite gives the table a new id and puts the comments back
+  suppressMessages(replace_table(data.frame(id = 1:3, v = 3:1), deep))
+  expect_equal(read_comments(deep), expected)
+
+  # Views take comments at the same depth, and keep them across a replace
+  view <- "sales.europe.north.v_deep"
+  suppressMessages({
+    create_view(get_ducklake_table(deep), view)
+    set_table_comment(view, "Deep view")
+    set_column_comments(view, v = "View value")
+    create_view(dplyr::filter(get_ducklake_table(deep), id > 1), view)
+  })
+  expect_equal(read_comments(view), c(v = "View value", view = "Deep view"))
+
+  # The lake need not be the current database, as it had to be for a
+  # nested table while COMMENT ON could not name the lake
+  ducklake:::use_home_database(lake$conn)
+  qualified <- paste(lake$ducklake_name, deep, sep = ".")
+  suppressMessages(set_column_comments(qualified, v = "Relabeled"))
+  DBI::dbExecute(lake$conn, sprintf("USE %s", lake$ducklake_name))
+  expect_equal(read_comments(deep)[["v"]], "Relabeled")
 })
 
 test_that("views and checks live in nested schemas", {
