@@ -108,13 +108,25 @@ test_that("a read-only attach writes nothing and does not warn", {
   expect_true(is.na(snaps$commit_message))
 })
 
-test_that("a snapshot-pinned attach of a new lake writes nothing", {
+test_that("a snapshot-pinned attach writes nothing", {
   lake <- new_lake_spec()
   on.exit(cleanup_lake_spec(lake), add = TRUE)
 
-  # The lake is read-only but its metadata catalog is writable: only the
-  # guard in attach_ducklake() stops the label
-  attach_ducklake(lake$name, lake_path = lake$dir, snapshot_version = 0, author = "x")
+  # DuckLake refuses to create a lake through a pinned attach (since the
+  # extension build for DuckDB 2.0.1), so the lake exists blank first
+  expect_error(
+    attach_ducklake(lake$name, lake_path = lake$dir, snapshot_version = 0),
+    "read-only"
+  )
+  attach_ducklake(lake$name, lake_path = lake$dir, commit_message = NULL)
+  detach_ducklake(lake$name)
+
+  # Pinning leaves the metadata catalog writable. The existing catalog file
+  # already rules the label out here; on a server catalog the pin check in
+  # attach_ducklake() is the only thing that does
+  expect_no_warning(
+    attach_ducklake(lake$name, lake_path = lake$dir, snapshot_version = 0, author = "x")
+  )
   snaps <- list_table_snapshots()
   expect_equal(nrow(snaps), 1)
   expect_true(is.na(snaps$author))

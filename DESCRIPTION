@@ -25,7 +25,7 @@ Imports:
     DBI,
     dbplyr (>= 2.6.0),
     dplyr,
-    duckdb (>= 2.0.0)
+    duckdb (>= 2.0.1)
 Suggests:
     askpass,
     fs,

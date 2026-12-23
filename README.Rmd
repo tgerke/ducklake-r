@@ -63,7 +63,7 @@ pak::pak("tgerke/ducklake-r")
 ```
 
 ducklake requires the [duckdb](https://r.duckdb.org) R package version
-2.0.0 or newer, the release that ships DuckDB 2.0 and
+2.0.1 or newer, which ships DuckDB 2.0 and
 [DuckLake 1.1](https://ducklake.select/docs/stable/specification/introduction).
 Lakes made with earlier versions open as they are. One caution for a team
 that shares a lake whose catalog is a DuckDB file: the first write from

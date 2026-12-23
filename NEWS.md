@@ -1,15 +1,17 @@
 # ducklake (development version)
 
-* ducklake requires duckdb 2.0.0 (DuckDB 2.0 with DuckLake 1.1) and dbplyr
-  2.6.0. The DuckDB 1.5.2 and 1.5.3 version checks in `install_ducklake()`
-  and the Quack functions are gone, since the package floor now covers
-  them. Lakes created with earlier versions open as they are; migrating a
-  catalog to the 1.1 format stays a separate, opt-in step. One caution
-  before a team upgrades: the first write from duckdb 2.0 to a lake whose
-  catalog is a DuckDB file puts that file in a storage format duckdb 1.5
-  cannot open, whatever the catalog's format version, so every client of
-  such a lake moves to 2.0 together. SQLite and PostgreSQL catalogs are not
-  affected.
+* ducklake requires duckdb 2.0.1 (DuckDB 2.0 with DuckLake 1.1) and dbplyr
+  2.6.0. The floor is 2.0.1 because DuckDB 2.0.0 could miss rows holding
+  `NULL` when it read a database file written by DuckDB 1.x, and a DuckLake
+  catalog kept in a DuckDB file is such a file. The DuckDB 1.5.2 and 1.5.3
+  version checks in `install_ducklake()` and the Quack functions are gone,
+  since the package floor now covers them. Lakes created with earlier
+  versions open as they are; migrating a catalog to the 1.1 format stays a
+  separate, opt-in step. One caution before a team upgrades: the first
+  write from duckdb 2.0 to a lake whose catalog is a DuckDB file puts that
+  file in a storage format duckdb 1.5 cannot open, whatever the catalog's
+  format version, so every client of such a lake moves to 2.0 together.
+  SQLite and PostgreSQL catalogs are not affected.
 
 * `attach_ducklake()` gains `ducklake_version`, DuckLake's
   `DUCKLAKE_VERSION` option: `"1.0"` or `"1.1"`. New lakes are 1.1
