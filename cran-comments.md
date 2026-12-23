@@ -10,13 +10,14 @@ still clean), since the latter is what the check farm will see.
 
 ## This release
 
-ducklake 1.0.0 requires duckdb >= 2.0.0, the release that ships DuckLake 1.1.
-The package wraps features that exist only in that extension version (nested
-schemas, table layout set in DDL, column defaults, catalog format migration),
-and DuckDB 2.0 rewrites a DuckDB-file catalog in a storage format that DuckDB
+ducklake 1.0.0 requires duckdb >= 2.0.1. DuckDB 2.0 ships DuckLake 1.1, and
+the package wraps features that exist only in that extension version (nested
+schemas, table layout set in DDL, column defaults, catalog format migration).
+DuckDB 2.0 also rewrites a DuckDB-file catalog in a storage format that DuckDB
 1.5 cannot read, so a lower floor would leave users one write away from a lake
-their other clients cannot open. The earlier release keeps working on duckdb
-1.5.
+their other clients cannot open. The floor is 2.0.1 because 2.0.0 could miss
+rows holding NULL when it read a database file written by DuckDB 1.x, a
+DuckLake catalog included. The earlier release keeps working on duckdb 1.5.
 
 One test starts a second R process as a Quack server and attaches a lake
 through it. It is skipped on CRAN and on Windows, is gated on the extension

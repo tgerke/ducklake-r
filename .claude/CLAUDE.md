@@ -66,8 +66,9 @@
 - **`set_snapshot_metadata()` fills blanks only** unless `overwrite = TRUE`;
   at-commit metadata is the audited path, and an overwrite is an edit to
   the audit trail.
-- **Minimum duckdb is 2.0.0** (raised from 1.5.5 on 2026-10-21, the day
-  DuckDB 2.0.0 and DuckLake 1.1 shipped). The 0.9.0 code already ran on
+- **Minimum duckdb is 2.0.1** (raised from 2.0.0 on 2026-12-23; 2.0.0
+  replaced 1.5.5 on 2026-10-21, the day DuckDB 2.0.0 and DuckLake 1.1
+  shipped). The 0.9.0 code already ran on
   2.0 (7 of 1,257 expectations failed, from two upstream changes), but the
   1.1 features the package wraps next need the 2.0 extension, and a dual
   floor would put a version branch in every rewrite path; 1.5 users stay
@@ -77,10 +78,15 @@
   labeled 1.5.5 are rewritten as the PRs that act on them land. Earlier
   floors: 1.5.2 shipped DuckLake 1.0, and 1.5.5 is where duckdb-r settled
   its extension storage API (`duckdb_storage_status()`, `duckdb(home = )`),
-  which `ducklake_extension_available()` still uses. duckdb 2.0.0 was a
-  GitHub tag only on 2026-10-21, so CI takes duckdb from
-  `https://duckdb.r-universe.dev` (`extra-repositories` on `setup-r`) until
-  CRAN has it, and a CRAN release of ducklake waits for that too.
+  which `ducklake_extension_available()` still uses. The step to 2.0.1 is
+  for a read bug: DuckDB 2.0.0 could miss rows holding `NULL` in a
+  database file written by 1.x, a DuckLake catalog kept in a DuckDB file
+  included (duckdb/duckdb#28355 and duckdb/ducklake#1871; taken from the
+  2.0.1 release notes, not reproduced here). duckdb reached CRAN as 2.0.0
+  on 2026-10-23 and as 2.0.1 on 2026-11-23, so CI takes duckdb from CRAN
+  again. `https://duckdb.r-universe.dev`, which the workflows used while
+  2.0.0 was a GitHub tag only, now serves 2.0.99.9000, a DuckDB 2.1 alpha
+  build, and stays out of them.
 - **A DuckDB 2.0 write to a DuckDB-file catalog locks 1.5 clients out**
   (confirmed 2026-10-21). DuckDB 2.0 rewrites the catalog file at storage
   version 69 on its first write, whatever the catalog's DuckLake format
@@ -247,7 +253,15 @@
   before the ATTACH, and an open transaction (a DuckDB transaction writes
   to one attached database, so a label there blocks the lake writes after
   it). Silent; warns on failure. A read-only ATTACH cannot create a lake,
-  so that guard matters only for existing lakes on server catalogs.
+  so that guard matters only for existing lakes on server catalogs. The
+  pin guard is in the same position since the extension build for DuckDB
+  2.0.1 (`08089b16dc`, confirmed 2026-12-23): a snapshot-pinned ATTACH of
+  a lake that does not exist fails with "Cannot write to ..., which is
+  attached in read-only mode" and leaves an empty catalog file behind,
+  where it used to create the lake. A pinned attach of an existing lake
+  still leaves the metadata catalog writable, so the guard stays, but
+  `test-creation-snapshot.R` can no longer isolate it with a file catalog,
+  whose existing file rules the label out first.
 - **`ducklake.author` applies at the package's commit points**
   (2026-09-11): `commit_transaction()` (so `with_transaction()` and
   `restore_table_version()`) and the creation snapshot. Not
