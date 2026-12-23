@@ -291,9 +291,10 @@ test_that("attach_ducklake(create = FALSE) refuses to create a missing lake", {
 
   expect_error(
     attach_ducklake("missing_lake", lake_path = lake_dir, create = FALSE),
-    "explicitly disabled"
+    "Cannot find a catalog file"
   )
   expect_false("missing_lake" %in% names(get_ducklake_env()$lakes))
+  expect_length(list.files(lake_dir), 0)
 })
 
 # --- SQLite backend end-to-end ---

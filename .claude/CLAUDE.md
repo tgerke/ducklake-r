@@ -817,7 +817,10 @@
   `CREATE_IF_NOT_EXISTS false` on a missing catalog leaves such a file
   behind (12,288 bytes, confirmed on 2.0.1), as a pinned attach does, and
   the next attach then finds `catalog_existed` true, names no version,
-  and, as before this change, does not label snapshot 0. Rejected:
+  and, as before this change, does not label snapshot 0.
+  `attach_ducklake()` has refused both calls before the `ATTACH` since
+  the same day (see the next entry), so such a file now comes from a raw
+  `ATTACH` or an earlier version of the package. Rejected:
   setting `ducklake_default_version` around the `ATTACH`, which would
   cover every new catalog because DuckLake decides what is new, but is a
   session-wide setting on a connection that may be the user's, changed
@@ -825,6 +828,72 @@
   steer a migration, so the option would be needed anyway; and naming 1.1
   always and retrying on a version-mismatch error, since a failed
   statement aborts a caller's open transaction.
+- **A call that cannot create a lake is refused in R when its local
+  catalog file is missing** (2026-12-23, closing the gap the pin entry
+  above names; Travis approved the plan with `read_only` included).
+  `attach_ducklake()` computes `can_create` (`create`, not `read_only`,
+  no `snapshot_version` or `snapshot_time`) and `catalog_missing` (the
+  catalog path of a `duckdb` or `sqlite` backend, with no URI scheme,
+  that `file.exists()` does not find). A call with `catalog_missing` and
+  without `can_create` aborts with "Cannot find a catalog file at ..."
+  and names the argument that rules out creating ("cannot find", because
+  `file.exists()` is also false for a path R may not read). The check
+  comes after the early return for a lake that is already attached,
+  which runs no `ATTACH` and whose catalog need not be at the path
+  given, and before `ensure_extensions()`, so no statement runs and
+  nothing is downloaded.
+  `ensure_local_dir()` runs only under `can_create`, so a refused call
+  leaves no directory either, and `may_have_created` is `can_create &&
+  !catalog_existed`. Confirmed on DuckDB 2.0.1 with extension
+  `08089b16dc` and sqlite_scanner `ce0987fda4`, by raw `ATTACH`
+  statements with a fresh directory per case, then through the package.
+  On a missing catalog file `CREATE_IF_NOT_EXISTS false` fails with
+  "Existing DuckLake at metadata catalog ... does not exist - and
+  creating a new DuckLake is explicitly disabled", and `SNAPSHOT_VERSION`
+  or `SNAPSHOT_TIME` with "Cannot write to ..., which is attached in
+  read-only mode". Each leaves a 12,288-byte DuckDB file or a 0-byte
+  SQLite file. So do the pin and the flag together, on either backend,
+  and the flag with `META_ENCRYPTION_KEY` on a DuckDB catalog.
+  `READ_ONLY` fails with "Cannot open database ... in read-only mode:
+  database does not exist" (SQLite: "Failed to probe DuckLake metadata:
+  Unable to open database") and leaves nothing. A missing catalog
+  directory fails a create-disabled, a pinned, and a creating attach
+  alike, and leaves nothing. The file left behind opens as a database
+  with no tables, the three calls fail on it again (`READ_ONLY` then
+  with the "explicitly disabled" message), and a creating attach makes a
+  1.1 lake in it. Through the package that next attach named no
+  `DUCKLAKE_VERSION` and left snapshot 0 unlabeled, on both backends,
+  where the same call on a clean path did both. Each of the three failed
+  `ATTACH`es aborts a caller's open transaction ("Current transaction is
+  aborted"), and a table created before it is gone after `COMMIT`. That,
+  and the lake directory R used to create first for the read-only and
+  pinned calls, is why `read_only` is in the rule although it leaves no
+  file. DuckLake needs no local data directory at attach: with the
+  catalog elsewhere, creating, read-only, pinned, and create-disabled
+  attaches all succeeded without one and did not make it. Rejected:
+  deleting the file after a failed `ATTACH`, because another process may
+  have created the catalog in between; telling an empty catalog from a
+  lake by its size, because a new lake's DuckDB file is also 12,288
+  bytes until its WAL is checkpointed (12,288 bytes beside a 12,451-byte
+  `.wal` while attached); and a read-only probe attach before the real
+  one, which is a failed statement inside a caller's transaction. Still
+  open: an empty catalog file already on disk, from a raw `ATTACH` or an
+  earlier version, passes for an existing lake at the next attach as
+  before, and `create = FALSE` on it gets DuckLake's "explicitly
+  disabled" error (pinned in `test-attach-refusals.R`). The check trusts
+  `file.exists()`. R and DuckDB agreed on a relative path and on `~`
+  (macOS, with `HOME` pointed at a scratch directory). On Windows they
+  can differ on `~`, which was read and not run: DuckDB 2.0.1 expands it
+  to its `home_directory` setting, else `USERPROFILE`
+  (`FileSystem::GetHomeDirectory()` in `src/common/file_system.cpp`), and
+  R to `R_USER`, else `HOME`, else the Documents folder (R for Windows
+  FAQ 2.13). `ensure_local_dir()` and `catalog_existed` have had the same
+  exposure. Found on the way and not acted on:
+  `catalog_connection_string = "sqlite:/path"` with the default backend
+  attached a SQLite catalog (in a session that had the sqlite extension
+  loaded) and made a `sqlite:` directory tree under the working
+  directory. R never finds a file at that string, so the pin names 1.1
+  on every such attach and the three non-creating calls now refuse it.
 - **`codecov/project` compares line counts across covr versions**
   (2026-12-23). covr 4.1.0 reached CRAN on 2026-12-01 and counts 3,730
   lines in this package where 3.6.5 counted 4,370, with no change to the

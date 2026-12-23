@@ -29,8 +29,9 @@ attach_ducklake(
 \item{ducklake_name}{Name for the ducklake, used as the database alias in DuckDB}
 
 \item{lake_path}{Directory where the Parquet data files are stored
-(DuckLake's \code{DATA_PATH}). May be a local directory, created if it does
-not exist yet, or an object-storage URI such as \code{"s3://bucket/path"}
+(DuckLake's \code{DATA_PATH}). May be a local directory, which a call that
+can create a lake creates if it does not exist yet, or an
+object-storage URI such as \code{"s3://bucket/path"}
 -- register credentials first with \code{\link[=create_storage_secret]{create_storage_secret()}}. For \code{"duckdb"} the catalog file lives in this
 directory too by default; give \code{catalog_connection_string} to place it
 elsewhere, which is how a local catalog pairs with remote data.}
@@ -131,7 +132,8 @@ an error.}
 \item{create}{Create the lake when none exists at the catalog location
 (default \code{TRUE}, DuckLake's \code{CREATE_IF_NOT_EXISTS}). Pass \code{FALSE} when
 you mean to open an existing lake, so a mistyped path or name is an
-error rather than a new, empty lake.}
+error rather than a new, empty lake. When the catalog is a local file,
+the error names the file and nothing is created, see Details.}
 
 \item{metadata_schema}{Optional schema inside the catalog database that
 holds this lake's metadata tables (DuckLake's \code{METADATA_SCHEMA}).
@@ -193,6 +195,17 @@ write is silent, and a failure to write is a warning, not an error. For
 a PostgreSQL or MySQL catalog, whether the lake already existed is read
 from the catalog after the attach (one snapshot, id 0, no metadata), so
 a lake another client created and never wrote to is labeled too.
+
+\strong{A missing lake:} A call with \code{create = FALSE}, with
+\code{read_only = TRUE}, or pinned with \code{snapshot_version} or \code{snapshot_time}
+opens an existing lake and cannot create one. When the catalog is a
+local DuckDB or SQLite file that does not exist, such a call stops
+before the \code{ATTACH} with an error that names the file. It creates no
+directory and no file, and a transaction that is open stays usable.
+DuckLake refuses these attaches as well, but with \code{create = FALSE} or a
+pin it first creates an empty catalog file, which a later attach would
+take for an existing lake. A catalog on a server or on object storage
+cannot be checked beforehand, so there the refusal is DuckLake's.
 
 \strong{Catalog formats:} This version of the package works with catalogs in
 the 1.0 and 1.1 formats. It reads DuckLake's metadata tables itself, and

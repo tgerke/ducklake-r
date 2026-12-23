@@ -112,11 +112,11 @@ test_that("a snapshot-pinned attach writes nothing", {
   lake <- new_lake_spec()
   on.exit(cleanup_lake_spec(lake), add = TRUE)
 
-  # DuckLake refuses to create a lake through a pinned attach (since the
-  # extension build for DuckDB 2.0.1), so the lake exists blank first
+  # A pinned attach cannot create a lake, and attach_ducklake() refuses one
+  # before DuckLake is asked, so the lake exists blank first
   expect_error(
     attach_ducklake(lake$name, lake_path = lake$dir, snapshot_version = 0),
-    "read-only"
+    "Cannot find a catalog file"
   )
   attach_ducklake(lake$name, lake_path = lake$dir, commit_message = NULL)
   detach_ducklake(lake$name)
