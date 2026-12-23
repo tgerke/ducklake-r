@@ -932,12 +932,13 @@
   `.github/workflows/postgres.yaml` runs them on Ubuntu against a
   PostgreSQL service container, one job for 15, the oldest major version
   still supported, and one for 19, the newest. They skip everywhere else,
-  CRAN included, because only that workflow sets `DUCKLAKE_TEST_POSTGRES`,
-  a libpq string for a server (`host=localhost port=5432 user=postgres
-  password=postgres`). Each test creates a database of its own there and
-  drops it again, so a lake sits in the default `public` schema of a clean
-  database and nothing else on the server is touched. libpq takes the last
-  of a repeated keyword, so a `dbname` in the variable is ignored. The
+  CRAN included, because only that workflow and the coverage workflow set
+  `DUCKLAKE_TEST_POSTGRES`, a libpq string for a server (`host=localhost
+  port=5432 user=postgres password=postgres`). Each test creates a
+  database of its own there and drops it again, so a lake sits in the
+  default `public` schema of a clean database and nothing else on the
+  server is touched. libpq takes the last of a repeated keyword, so a
+  `dbname` in the variable is ignored. The
   helpers in `helper-postgres.R` run `CREATE DATABASE` and `DROP DATABASE
   ... WITH (FORCE)` through `postgres_execute(..., use_transaction =
   false)` on a DuckDB instance apart from the package connection: that
@@ -956,11 +957,10 @@
   PostgreSQL, a prefix without the metadata schema, lost sort keys, and a
   failing schema-history query. Local runs used a throwaway podman
   container of the `postgres:16` image that was already on the machine,
-  which Travis approved. Not done: the coverage workflow has no server,
-  so the PostgreSQL branches of `metadata_prefix()`,
-  `get_metadata_table()`, and `backup_ducklake()` still count as
-  uncovered, and CI runs only this file on PostgreSQL (the entry on the
-  whole suite below has the one run of everything).
+  which Travis approved. Two things were not done at first and were added
+  the same day, a server for the coverage workflow and a CI run of the
+  other test files on PostgreSQL; the entry on the whole suite in CI
+  below has both.
 - **The package works on a PostgreSQL catalog** (2026-12-23). Confirmed
   on DuckDB 2.0.1 with ducklake `08089b16dc` and postgres_scanner
   `8b9d0bbe8d`, against PostgreSQL 16.15 locally (macOS arm64, server in
@@ -1110,8 +1110,9 @@
   lake by hand, two assert the backend, and two expect a catalog copy in
   the backup. Eight are the clock difference of the next entry. The last
   was the SQLite warning of the label entry above. A CI job that runs the
-  suite this way would need those nine tests told apart by backend. It
-  was left as an option.
+  suite this way needed those nine tests told apart by backend. It was
+  left as an option and built the same day; see the entry on the whole
+  suite in CI below.
 - **On a server catalog the snapshot times come from the server's clock**
   (2026-12-23, found on PostgreSQL). DuckLake stamps a snapshot inside
   the catalog database: the commit it sends to PostgreSQL reads `INSERT
@@ -1141,3 +1142,78 @@
   section to keep the clients and a PostgreSQL server on synchronized
   clocks (added 2026-12-23, when Travis asked for it). It names PostgreSQL
   only, because no other catalog server was probed.
+- **The whole suite runs on PostgreSQL in CI** (2026-12-23, the option
+  the entry on the one-off run left open; Travis approved the plan). With
+  `DUCKLAKE_TEST_BACKEND=postgres`, `create_temp_ducklake()` gives each
+  helper lake a database of its own on the server that
+  `DUCKLAKE_TEST_POSTGRES` names, and `cleanup_temp_ducklake()` drops it.
+  The helper is called from 269 places in 38 test files. Unset, it
+  attaches as before and passes no `backend`. Any other value is an
+  error, and so is `postgres` without a server, so that a mistyped value
+  cannot pass on DuckDB files. The server keeps a variable of its own so
+  that setting it alone still means "run the 19 dedicated tests", which
+  is what the coverage workflow does. Nine tests assumed a DuckDB-file
+  catalog. Five detach their lake and attach it again by hand, which
+  names no backend (`test-attach-snapshot.R`, `test-catalog-version.R`,
+  `test-checks.R`, `test-comments.R`, `test-views.R`); they now call
+  `reattach_temp_ducklake(lake, ...)`, which attaches on the catalog the
+  lake was created with, and run on both backends. Four are about the
+  catalog file: the default backend in `test-multi-backend.R`, the
+  catalog path in `test-lake-info.R`, the catalog copy in
+  `test-maintenance.R`, and a backup test in `test-hardening.R` that
+  would get the "Catalog backup is not included" warning. They ask for a
+  file with `create_temp_ducklake(backend = "duckdb")`, which passes no
+  `backend` to `attach_ducklake()`, and run on one in every mode. A new
+  test that re-attaches a helper lake takes the first route, and one
+  whose subject is the catalog file the second. A skip helper for the
+  four was considered and declined: with no skips the new step keeps the
+  rule that any skip fails the job, and the workflow needs no list of
+  allowed reasons. Tests that call `attach_ducklake()` themselves stay on
+  the catalog they name. `postgres.yaml` runs the suite this way in a
+  second step, on PostgreSQL 15 and 19, after the `test-postgres.R` step
+  and also when that step failed. A step was chosen over a job of its
+  own: it reuses the service container and the setup, and the job page
+  names the step that failed, where a job would have added two checks to
+  every pull request and a second copy of the job definition. Before the
+  suite the step creates one helper lake and fails unless its backend is
+  `postgres`, because a helper that stopped reading the variable would
+  leave every test passing on DuckDB files. It does that after
+  `pkgload::load_all()`, and `test_local()` loading the package a second
+  time in the same process raised no warning. In CI the step passed on
+  PostgreSQL 15.20 and 19.0 at its first run (Ubuntu 26.04.1, R 4.6.2,
+  the builds of the entries above): 419 tests and 1,810 expectations,
+  none skipped, in 306 s and 280 s, where the suite takes 95 to 133 s on
+  DuckDB files in the Ubuntu jobs of `R-CMD-check.yaml`. A PostgreSQL job
+  takes seven to eight minutes with it, where it took under two; the plan
+  had estimated four to six. The setup step prints the server's clock
+  against the runner's, and both jobs read -0.001 s: the service
+  container does share the runner's clock, and the eight tests of the
+  clock entry above pass there unchanged. Locally, against PostgreSQL
+  16.15 in the podman VM, the suite took 139 s where it takes about 55 s
+  on DuckDB files (per lake: 0.04 s to create the database, 0.13 s to
+  attach, 0.06 s to drop it, against 0.03 s for a DuckDB-file lake from
+  creation to cleanup; `fsync`, `synchronous_commit`, and
+  `full_page_writes` set to `off` on the server took a tenth off and were
+  not kept). 1,794 expectations passed and none skipped, and those eight
+  tests failed, because the VM's clock was 0.8 s ahead again, so a local
+  run in this mode still shows them. With a 0.9 s wait after
+  every statement, from `trace()` on `DBI::dbExecute` and
+  `DBI::dbSendStatement` in a scratch script, `test-time_travel.R` and
+  `test-table-changes.R` passed on PostgreSQL (32 tests, 240
+  expectations), so nothing else in them depends on the backend. With the
+  variable unset the counts did not move: 1,687 passing and 19 skipped
+  without a server, 1,810 passing with one, and `R CMD check` on an
+  export gave no error, warning, or note either way (the CRAN-like check
+  kept its 361 passing, 331 skipped, and one note for the development
+  version). The coverage workflow has a `postgres:19` service and sets
+  `DUCKLAKE_TEST_POSTGRES` only, so its helper lakes keep their DuckDB
+  files and no covered line is lost. Measured locally with covr 3.6.5,
+  the server takes coverage from 94.92% to 95.10%, which is eight lines:
+  the server-catalog warning of `backup_ducklake()` (six), the server
+  branch of `get_metadata_table()`, and a title in
+  `view_table_changes()`. The
+  server branch of `metadata_prefix()` was reached without a server
+  already, by the test in `test-multi-backend.R` that registers a lake by
+  hand; this file first listed it among the uncovered branches, which was
+  wrong. In CI, `codecov/project` read 94.56% where the pull request
+  without the server read 94.40%.
