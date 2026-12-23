@@ -1,4 +1,16 @@
-# ducklake (development version)
+# ducklake 1.0.0
+
+This is the first CRAN release since 0.6.0, so the 0.7.0, 0.8.0, and 0.9.0
+sections below are new to CRAN users as well.
+
+## Changes in behavior
+
+The 0.9.0 notes said any breaking change would come with a deprecation
+cycle, and the changes in this section come without one. Most follow from
+DuckDB 2.0 and DuckLake 1.1. The rest refuse a call that used to leave
+something wrong behind (a table under a mistyped name, an empty catalog
+file), or guard against a later catalog format that this version cannot
+read.
 
 * ducklake requires duckdb 2.0.1 (DuckDB 2.0 with DuckLake 1.1) and dbplyr
   2.6.0. The floor is 2.0.1 because DuckDB 2.0.0 could miss rows holding
@@ -13,17 +25,24 @@
   format version, so every client of such a lake moves to 2.0 together.
   SQLite and PostgreSQL catalogs are not affected.
 
-* `attach_ducklake()` gains `ducklake_version`, DuckLake's
-  `DUCKLAKE_VERSION` option: `"1.0"` or `"1.1"`. New lakes are 1.1
-  catalogs; `"1.0"` creates one that duckdb 1.5 clients can still open, for
-  a team on a SQLite or PostgreSQL catalog that is not upgrading together.
-  `automatic_migration` now moves a 1.0 catalog to 1.1, a permanent step
-  that shuts out every 1.5 client, and its documentation says so, with the
-  backup first; the `metadata_schema` documentation gives the backend's
-  default schema in place of `main`. `get_ducklake_info()$format_version`
-  tells a 1.0 lake from a 1.1 one, and the Upgrading section of
-  `vignette("deployment")` has both sequences: the duckdb upgrade, with the
-  DuckDB-file caution above, and the format migration.
+* Every dot in a table or schema name is a path separator inside one lake,
+  now that DuckLake 1.1 has nested schemas: `"sales.europe.orders"` is the
+  table `orders` in the schema `europe` inside `sales`, and `schema_name`
+  arguments take the same dotted paths. A first component that names an
+  attached lake is read as the lake and stripped, so `"lake.sales.orders"`
+  still works; a schema whose own name contains a dot is no longer
+  reachable. Table references are now sent to DuckDB fully qualified with
+  the lake, so a schema that shares a name with an attached database
+  cannot shadow it.
+
+* `replace_table()` refuses a table that does not exist and points at
+  `create_table(replace = TRUE)`. It used to create the table silently, so
+  a mistyped name spawned a new table while the real one went stale. It
+  also refuses a view by name before any statement runs.
+
+* `attach_ducklake(automatic_migration = TRUE)` now moves a 1.0 catalog to
+  1.1, a permanent step that shuts out every duckdb 1.5 client. Its
+  documentation says so, with the backup first.
 
 * `attach_ducklake()` refuses a lake whose catalog is in a format this
   version of the package does not support, which is any format but 1.0 and
@@ -74,15 +93,34 @@
   truncates the binary fraction, which put the literal a microsecond
   before the snapshot it was read from about half the time.
 
-* `plot_snapshots()` colors compaction snapshots as maintenance. DuckLake
-  records them as `merge_adjacent` and `rewrite_delete`, which the
-  classifier did not know, so they showed as "other"; view and macro
-  changes now count as created or schema changes as well.
+* A table rewrite is one snapshot again. `replace_table()` and
+  `restore_table_version()` carry a table's options over inside the
+  rewrite transaction, so the follow-up snapshot that re-set the options
+  is gone, and so is the warning a rewrite inside your own transaction
+  used to raise. Table-scoped options are now set with `ALTER TABLE ...
+  SET`, which DuckLake accepts on a table created in the open transaction
+  where its `set_option()` is refused.
 
-* `merge_adjacent_files()` and `rewrite_data_files()` report the number of
-  files written from the `files_created` column. Under DuckLake 1.1 each
-  result row is one compaction operation, which can write several files or
-  none, so the row count no longer matches.
+* `restore_table_version()` joins an open transaction instead of refusing
+  it, so a restore and further changes can commit as one snapshot.
+  `author` and `commit_message` then belong to that commit and are refused
+  on the restore itself.
+
+* `quack_serve()` returns the server's listen URI, URL, and token
+  invisibly, where it used to return the server's URI. DuckDB generates a
+  token when none is given, so a server is never open and the old warning
+  about one is gone.
+
+## New features
+
+* `attach_ducklake()` gains `ducklake_version`, DuckLake's
+  `DUCKLAKE_VERSION` option: `"1.0"` or `"1.1"`. New lakes are 1.1
+  catalogs; `"1.0"` creates one that duckdb 1.5 clients can still open, for
+  a team on a SQLite or PostgreSQL catalog that is not upgrading together.
+  `get_ducklake_info()$format_version` tells a 1.0 lake from a 1.1 one, and
+  the Upgrading section of `vignette("deployment")` has both sequences: the
+  duckdb upgrade, with the DuckDB-file caution above, and the format
+  migration.
 
 * `create_table()` gains `partition_by`, `sort_by`, and `options`, which
   take what `set_table_partitioning()`, `set_table_sorting()`, and
@@ -101,46 +139,25 @@
   and each option named in `options` replaces the carried value of that
   option. A pipeline script that runs again is then one call per table.
   The schema still has to exist, and a view of the name is refused.
-  `replace_table()` now refuses a table that does not exist and points at
-  `create_table(replace = TRUE)`; it used to create the table silently, so
-  a mistyped name spawned a new table while the real one went stale. It
-  also refuses a view by name before any statement runs, and takes a file
-  path or URL as `create_table()` does.
+  `replace_table()` takes a file path or URL as `create_table()` does.
 
-* Table-scoped options are set with `ALTER TABLE ... SET`, which DuckLake
-  accepts on a table created in the open transaction where its
-  `set_option()` is refused. So `set_ducklake_option(table_name = )` works
-  inside the transaction that creates the table, and `replace_table()` and
-  `restore_table_version()` carry a table's options over inside the
-  rewrite transaction: a rewrite is one snapshot again, the follow-up
-  snapshot that re-set the options is gone, and so is the warning a
-  rewrite inside your own transaction used to raise. New
-  `reset_ducklake_option()` removes a table's override with `ALTER TABLE
-  ... RESET`, the one scope DuckLake can reset.
+* `set_ducklake_option(table_name = )` works inside the transaction that
+  creates the table, because table-scoped options now go through `ALTER
+  TABLE ... SET`. New `reset_ducklake_option()` removes a table's override
+  with `ALTER TABLE ... RESET`, the one scope DuckLake can reset.
 
-* `restore_table_version()` joins an open transaction instead of refusing
-  it, so a restore and further changes can commit as one snapshot.
-  `author` and `commit_message` then belong to that commit and are refused
-  on the restore itself.
-
-* Nested schemas (DuckLake 1.1). Every dot in a table or schema name is a
-  path separator inside one lake: `"sales.europe.orders"` is the table
-  `orders` in the schema `europe` inside `sales`, and `schema_name`
-  arguments take the same dotted paths. `create_schema("sales.europe")`
-  creates `sales` first when it is missing, `drop_schema()` takes a path
-  (`cascade = TRUE` drops the schemas and tables inside), and every
-  listing, lookup, and metadata function reports and filters on the full
-  path, so same-named tables in `main`, `sales`, and `sales.europe` stay
-  apart in `list_ducklake_tables()`, `get_table_comments()`,
+* Nested schemas (DuckLake 1.1), named by the dotted paths described
+  above. `create_schema("sales.europe")` creates `sales` first when it is
+  missing, `drop_schema()` takes a path (`cascade = TRUE` drops the
+  schemas and tables inside), and every listing, lookup, and metadata
+  function reports and filters on the full path, so same-named tables in
+  `main`, `sales`, and `sales.europe` stay apart in
+  `list_ducklake_tables()`, `get_table_comments()`,
   `get_table_partitions()`, `get_table_sorting()`, `get_table_info()`,
-  `list_table_snapshots()`, the change feed, options, and checks. A first
-  component that names an attached lake is read as the lake and stripped,
-  so `"lake.sales.orders"` still works; a schema whose own name contains a
-  dot is no longer reachable. Table references are now sent to DuckDB
-  fully qualified with the lake, so a schema that shares a name with an
-  attached database cannot shadow it. Comments and variable labels reach a
-  table at any depth. A 1.0 catalog has no nested schemas;
-  `create_schema()` says so and points at `automatic_migration`.
+  `list_table_snapshots()`, the change feed, options, and checks. Comments
+  and variable labels reach a table at any depth. A 1.0 catalog has no
+  nested schemas; `create_schema()` says so and points at
+  `automatic_migration`.
 
 * New `set_column_default()` sets or drops what later inserts put in a
   column, including an expression DuckDB evaluates at insert time, such as
@@ -159,17 +176,6 @@
   over the files' snapshot times, and `rewrite_data_files()` gains
   `max_compacted_files`, a cap on rewrites per table per call.
 
-* `create_view()` carries a view's column comments across a replace, as it
-  already did the view's own comment. DuckLake 1.1 stores comments on view
-  columns and drops them with the replaced entry.
-
-* Documentation for DuckLake 1.1: `auto_compact = FALSE` now keeps a table
-  out of every maintenance call, named or not; the table-only
-  `skip_stats_columns` option; `set_column_type()`'s wider promotions and
-  the `"NULL"` type an all-`NA` query column gets; the broader Parquet
-  types `add_data_files()` imports; and the unencrypted Puffin deletion
-  vectors on an encrypted lake.
-
 * `attach_ducklake()` gains `backend = "quack"`: a DuckDB-file catalog
   that one process holds open and serves with Quack, so any number of
   sessions attach the lake through it, each reading and writing the
@@ -185,15 +191,37 @@
 
 * Quack is stable in DuckDB 2.0, and the wrappers follow it. `quack_serve()`
   gains `secret`, `create_secret_if_not_exists`, `ssl_cert_file`, and
-  `ssl_key_file`, and returns the server's listen URI, URL, and token
-  invisibly: DuckDB generates a token when none is given, so a server is
-  never open and the old warning about one is gone. `attach_quack()` and
-  `quack_query()` gain `ssl_fingerprint`, `client_id`, and
-  `heartbeat_timeout`. New `quack_generate_keys()` writes a self-signed
-  certificate and key for HTTPS and reports the fingerprint clients pin.
-  DuckDB 2.0's `CONNECT` statement is not wrapped: a session connected that
-  way runs its statements on the server, where the lakes attached locally
-  do not exist, so the package's functions fail until `DISCONNECT`.
+  `ssl_key_file`. `attach_quack()` and `quack_query()` gain
+  `ssl_fingerprint`, `client_id`, and `heartbeat_timeout`. New
+  `quack_generate_keys()` writes a self-signed certificate and key for
+  HTTPS and reports the fingerprint clients pin. DuckDB 2.0's `CONNECT`
+  statement is not wrapped: a session connected that way runs its
+  statements on the server, where the lakes attached locally do not exist,
+  so the package's functions fail until `DISCONNECT`.
+
+## Fixes and documentation
+
+* `plot_snapshots()` colors compaction snapshots as maintenance. DuckLake
+  records them as `merge_adjacent` and `rewrite_delete`, which the
+  classifier did not know, so they showed as "other"; view and macro
+  changes now count as created or schema changes as well.
+
+* `merge_adjacent_files()` and `rewrite_data_files()` report the number of
+  files written from the `files_created` column. Under DuckLake 1.1 each
+  result row is one compaction operation, which can write several files or
+  none, so the row count no longer matches.
+
+* `create_view()` carries a view's column comments across a replace, as it
+  already did the view's own comment. DuckLake 1.1 stores comments on view
+  columns and drops them with the replaced entry.
+
+* Documentation for DuckLake 1.1: `auto_compact = FALSE` now keeps a table
+  out of every maintenance call, named or not; the table-only
+  `skip_stats_columns` option; `set_column_type()`'s wider promotions and
+  the `"NULL"` type an all-`NA` query column gets; the broader Parquet
+  types `add_data_files()` imports; and the unencrypted Puffin deletion
+  vectors on an encrypted lake. The `metadata_schema` documentation gives
+  the backend's default schema in place of `main`.
 
 # ducklake 0.9.0
 
