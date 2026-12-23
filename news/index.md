@@ -135,13 +135,8 @@
   `"lake.sales.orders"` still works; a schema whose own name contains a
   dot is no longer reachable. Table references are now sent to DuckDB
   fully qualified with the lake, so a schema that shares a name with an
-  attached database cannot shadow it. One limit comes from DuckDB rather
-  than DuckLake: `COMMENT ON` takes at most three qualifiers, so
-  comments and labels reach a table one schema level deep
-  (`sales.europe.orders`) and no deeper;
-  [`create_table()`](https://tgerke.github.io/ducklake-r/reference/create_table.md)
-  warns and drops the labels of a deeper table, and the comment setters
-  refuse it with a message. A 1.0 catalog has no nested schemas;
+  attached database cannot shadow it. Comments and variable labels reach
+  a table at any depth. A 1.0 catalog has no nested schemas;
   [`create_schema()`](https://tgerke.github.io/ducklake-r/reference/create_schema.md)
   says so and points at `automatic_migration`.
 
@@ -184,13 +179,13 @@
   lake.
 
 - [`attach_ducklake()`](https://tgerke.github.io/ducklake-r/reference/attach_ducklake.md)
-  gains `backend = "quack"` (experimental, as DuckLake marks it): a
-  DuckDB-file catalog that one process holds open and serves with Quack,
-  so any number of sessions attach the lake through it, each reading and
-  writing the Parquet files on shared storage itself. The server’s
-  address is the `catalog_connection_string` and `quack_token` carries
-  its token (DuckLake’s `META_TOKEN`). Every package function works
-  unchanged through the served catalog;
+  gains `backend = "quack"` (experimental): a DuckDB-file catalog that
+  one process holds open and serves with Quack, so any number of
+  sessions attach the lake through it, each reading and writing the
+  Parquet files on shared storage itself. The server’s address is the
+  `catalog_connection_string` and `quack_token` carries its token
+  (DuckLake’s `META_TOKEN`). Every package function works unchanged
+  through the served catalog;
   [`backup_ducklake()`](https://tgerke.github.io/ducklake-r/reference/backup_ducklake.md)
   copies the data files only.
   [`vignette("quack-remote-access")`](https://tgerke.github.io/ducklake-r/articles/quack-remote-access.md)
@@ -213,8 +208,9 @@
   [`quack_generate_keys()`](https://tgerke.github.io/ducklake-r/reference/quack_generate_keys.md)
   writes a self-signed certificate and key for HTTPS and reports the
   fingerprint clients pin. DuckDB 2.0’s `CONNECT` statement is not
-  wrapped: on the duckdb R client it leaves the connection unable to
-  prepare any further statement.
+  wrapped: a session connected that way runs its statements on the
+  server, where the lakes attached locally do not exist, so the
+  package’s functions fail until `DISCONNECT`.
 
 ## ducklake 0.9.0
 

@@ -320,11 +320,11 @@ with_transaction({
 # The full history: every change is versioned, wrapped or not
 list_table_snapshots("fleet")
 #>   snapshot_id       snapshot_time schema_version
-#> 1           2 2026-12-23 17:18:23              2
-#> 2           3 2026-12-23 17:18:24              2
-#> 3           4 2026-12-23 17:18:24              2
-#> 4           5 2026-12-23 17:18:24              2
-#> 5           6 2026-12-23 17:18:24              2
+#> 1           2 2026-12-23 17:29:17              2
+#> 2           3 2026-12-23 17:29:17              2
+#> 3           4 2026-12-23 17:29:17              2
+#> 4           5 2026-12-23 17:29:18              2
+#> 5           6 2026-12-23 17:29:18              2
 #>                                         changes        author
 #> 1 tables_created, inlined_insert, main.fleet, 2 Fleet Manager
 #> 2                             inlined_insert, 2          <NA>
@@ -434,8 +434,8 @@ with_transaction(
 # Check version history - should show the new snapshot
 list_table_snapshots("cars")
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-23 17:18:23              1
-#> 2           9 2026-12-23 17:18:25              3
+#> 1           1 2026-12-23 17:29:17              1
+#> 2           9 2026-12-23 17:29:19              3
 #>                                                                 changes
 #> 1                    tables_created, tables_inserted_into, main.cars, 1
 #> 2 tables_created, tables_dropped, tables_inserted_into, main.cars, 1, 3
@@ -483,7 +483,7 @@ get_ducklake_table("cars") |>
   filter(hp > 200) |>
   select(hp, cyl, hp_per_cyl, high_performance)
 #> # A query:  ?? x 4
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/RtmphGbspF/ducklake/ducklake272b3d881f99.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpW2q5k1/ducklake/ducklake276210ff4cda.duckdb]
 #>      hp   cyl hp_per_cyl high_performance
 #>   <dbl> <dbl>      <dbl> <chr>           
 #> 1   245     8       30.6 Y               
@@ -562,7 +562,7 @@ with_transaction(
 # Show the filtered table
 get_ducklake_table("cars")
 #> # A query:  ?? x 12
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/RtmphGbspF/ducklake/ducklake272b3d881f99.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpW2q5k1/ducklake/ducklake276210ff4cda.duckdb]
 #>      mpg   cyl  disp    hp  drat    wt  qsec    vs    am  gear  carb
 #>    <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl>
 #>  1  18.7     8  360    175  3.15  3.44  17.0     0     0     3     2
@@ -584,12 +584,12 @@ get_ducklake_table("cars")
 # View version history - old versions still accessible via time travel
 list_table_snapshots("cars")
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-23 17:18:23              1
-#> 2           9 2026-12-23 17:18:25              3
-#> 3          10 2026-12-23 17:18:25              4
-#> 4          11 2026-12-23 17:18:25              5
-#> 5          12 2026-12-23 17:18:26              6
-#> 6          14 2026-12-23 17:18:26              8
+#> 1           1 2026-12-23 17:29:17              1
+#> 2           9 2026-12-23 17:29:19              3
+#> 3          10 2026-12-23 17:29:19              4
+#> 4          11 2026-12-23 17:29:20              5
+#> 5          12 2026-12-23 17:29:20              6
+#> 6          14 2026-12-23 17:29:20              8
 #>                                                                 changes
 #> 1                    tables_created, tables_inserted_into, main.cars, 1
 #> 2 tables_created, tables_dropped, tables_inserted_into, main.cars, 1, 3
@@ -617,12 +617,12 @@ current <- get_ducklake_table("cars") |> collect()
 snapshots <- list_table_snapshots("cars")
 snapshots
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-23 17:18:23              1
-#> 2           9 2026-12-23 17:18:25              3
-#> 3          10 2026-12-23 17:18:25              4
-#> 4          11 2026-12-23 17:18:25              5
-#> 5          12 2026-12-23 17:18:26              6
-#> 6          14 2026-12-23 17:18:26              8
+#> 1           1 2026-12-23 17:29:17              1
+#> 2           9 2026-12-23 17:29:19              3
+#> 3          10 2026-12-23 17:29:19              4
+#> 4          11 2026-12-23 17:29:20              5
+#> 5          12 2026-12-23 17:29:20              6
+#> 6          14 2026-12-23 17:29:20              8
 #>                                                                 changes
 #> 1                    tables_created, tables_inserted_into, main.cars, 1
 #> 2 tables_created, tables_dropped, tables_inserted_into, main.cars, 1, 3

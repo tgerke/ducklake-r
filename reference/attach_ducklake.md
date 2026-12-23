@@ -276,8 +276,7 @@ and every client attaches the lake through it: the metadata lives on the
 server, commits go through it, and the clients read and write the
 Parquet files themselves, so `lake_path` must be storage the server and
 every client can reach by the same path, such as a mounted share or an
-object store. DuckLake marks this catalog experimental. Backups of the
-catalog are the server's DuckDB file;
+object store. Backups of the catalog are the server's DuckDB file;
 [`backup_ducklake()`](https://tgerke.github.io/ducklake-r/reference/backup_ducklake.md)
 copies the data files only.
 

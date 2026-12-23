@@ -123,10 +123,11 @@ catalog, for example <code>quack_query(uri, "SELECT * FROM trial.adsl")</code>. 
 work with a lake whose catalog a Quack server holds open, attach it with
 <code>attach_ducklake(backend = "quack")</code> instead.</p>
 <p>DuckDB 2.0's <code>CONNECT</code> statement, which points a whole session at a
-server, is not used here and should not be run on the package's
-connection: on the duckdb R client it leaves the connection unable to
-prepare any further statement
-(<a href="https://github.com/duckdb/duckdb/issues/27269" class="external-link">https://github.com/duckdb/duckdb/issues/27269</a>).</p>
+server until <code>DISCONNECT</code>, is not used here. While a session is connected
+that way its statements run on the server, where the lakes attached to
+the local session do not exist, so ducklake's functions fail until it
+disconnects, and a statement with bound parameters fails as well
+(<a href="https://github.com/duckdb/duckdb-quack/issues/323" class="external-link">https://github.com/duckdb/duckdb-quack/issues/323</a>).</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

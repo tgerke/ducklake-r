@@ -78,7 +78,7 @@ with_transaction(
 
 get_ducklake_table("iris_sample") |> head(3)
 #> # A query:  ?? x 5
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/RtmpSzyHQa/ducklake/ducklake26b97441dcfb.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/Rtmpjh0yBH/ducklake/ducklake26f124b7484c.duckdb]
 #>   Sepal.Length Sepal.Width Petal.Length Petal.Width Species
 #>          <dbl>       <dbl>        <dbl>       <dbl> <chr>  
 #> 1          5.1         3.5          1.4         0.2 setosa 
@@ -179,7 +179,7 @@ with_transaction({
 get_ducklake_table("staging.cars_raw") |>
   count(cyl)
 #> # A query:  ?? x 2
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1021-aws:R 4.6.2//tmp/RtmpSzyHQa/ducklake/ducklake26b97441dcfb.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/Rtmpjh0yBH/ducklake/ducklake26f124b7484c.duckdb]
 #>     cyl     n
 #>   <dbl> <dbl>
 #> 1     4    11
@@ -201,8 +201,7 @@ makes `imports` inside `staging` (and `staging` itself when it is
 missing), and the tables inside are named `"staging.imports.cars_raw"`.
 Every listing reports the full path, so a `cars_raw` in `staging` and
 one in `staging.imports` stay apart. Comments and variable labels reach
-a table one level deep and no deeper, a limit of DuckDB’s `COMMENT ON`
-statement rather than of DuckLake.
+a table at any depth.
 
 ``` r
 
