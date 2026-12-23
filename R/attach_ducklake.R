@@ -700,27 +700,6 @@ check_catalog_format <- function(ducklake_name, conn, attached_here = TRUE,
   ))
 }
 
-#' Mask the connection string in an error from the ATTACH
-#'
-#' @param e The condition DuckDB raised.
-#' @param connection_string The catalog connection string of the attach.
-#' @returns `e` with `mask_in_text()` applied to its text fields, and to
-#'   those of a parent error, and without its backtrace: rlang keeps the
-#'   error it wrapped, unmasked, inside the backtrace.
-#' @noRd
-mask_attach_error <- function(e, connection_string) {
-  for (field in names(e)) {
-    if (is.character(e[[field]])) {
-      e[[field]][] <- mask_in_text(e[[field]], connection_string)
-    }
-  }
-  if (inherits(e$parent, "condition")) {
-    e$parent <- mask_attach_error(e$parent, connection_string)
-  }
-  e$trace <- NULL
-  e
-}
-
 #' Collapse duplicate slashes in a local lake path
 #'
 #' DuckLake stores DATA_PATH verbatim and compares file paths as exact
