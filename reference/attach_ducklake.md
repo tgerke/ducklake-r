@@ -41,9 +41,9 @@ attach_ducklake(
 - lake_path:
 
   Directory where the Parquet data files are stored (DuckLake's
-  `DATA_PATH`). May be a local directory, created if it does not exist
-  yet, or an object-storage URI such as `"s3://bucket/path"` – register
-  credentials first with
+  `DATA_PATH`). May be a local directory, which a call that can create a
+  lake creates if it does not exist yet, or an object-storage URI such
+  as `"s3://bucket/path"` – register credentials first with
   [`create_storage_secret()`](https://tgerke.github.io/ducklake-r/reference/create_storage_secret.md).
   For `"duckdb"` the catalog file lives in this directory too by
   default; give `catalog_connection_string` to place it elsewhere, which
@@ -184,7 +184,8 @@ attach_ducklake(
   Create the lake when none exists at the catalog location (default
   `TRUE`, DuckLake's `CREATE_IF_NOT_EXISTS`). Pass `FALSE` when you mean
   to open an existing lake, so a mistyped path or name is an error
-  rather than a new, empty lake.
+  rather than a new, empty lake. When the catalog is a local file, the
+  error names the file and nothing is created, see Details.
 
 - metadata_schema:
 
@@ -192,8 +193,8 @@ attach_ducklake(
   metadata tables (DuckLake's `METADATA_SCHEMA`). Without it DuckLake
   uses the backend's default schema: `main` for a DuckDB or SQLite
   catalog, usually `public` for PostgreSQL. Lets several lakes share one
-  PostgreSQL database, each in its own schema. A SQLite catalog has no
-  schemas and refuses the option.
+  PostgreSQL database, each in its own schema. A SQLite catalog has the
+  one schema, `main`, and any other value is an error there.
 
 - quack_token:
 
@@ -255,6 +256,17 @@ not an error. For a PostgreSQL or MySQL catalog, whether the lake
 already existed is read from the catalog after the attach (one snapshot,
 id 0, no metadata), so a lake another client created and never wrote to
 is labeled too.
+
+**A missing lake:** A call with `create = FALSE`, with
+`read_only = TRUE`, or pinned with `snapshot_version` or `snapshot_time`
+opens an existing lake and cannot create one. When the catalog is a
+local DuckDB or SQLite file that does not exist, such a call stops
+before the `ATTACH` with an error that names the file. It creates no
+directory and no file, and a transaction that is open stays usable.
+DuckLake refuses these attaches as well, but with `create = FALSE` or a
+pin it first creates an empty catalog file, which a later attach would
+take for an existing lake. A catalog on a server or on object storage
+cannot be checked beforehand, so there the refusal is DuckLake's.
 
 **Catalog formats:** This version of the package works with catalogs in
 the 1.0 and 1.1 formats. It reads DuckLake's metadata tables itself, and
@@ -431,8 +443,9 @@ attach_ducklake(
   meta_encryption_key = askpass::askpass("Catalog encryption key")
 )
 
-# A frozen view of the lake as of snapshot 12, e.g. to reproduce a report
-attach_ducklake("lake_v12", lake_path = "path/to/lake", snapshot_version = 12)
+# A frozen view of the lake as of snapshot 12, e.g. to reproduce a report.
+# A pinned attach opens an existing lake, under the name it was created with
+attach_ducklake("my_lake", lake_path = "path/to/lake", snapshot_version = 12)
 
 # A lake made with duckdb 1.5 is a 1.0 catalog and opens as it is. Once
 # every client is on duckdb 2.0: back it up, then attach once with
