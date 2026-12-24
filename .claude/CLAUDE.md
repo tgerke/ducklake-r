@@ -1007,6 +1007,38 @@
   vignette pages match the earlier tarball's apart from the row order
   that varies from run to run in transactions. No README or vignette text
   describes what the merge changed.
+  *After #100* (2026-12-24). #100 merged that day (see the entry on a lake
+  name written as an identifier), and `main` was merged in at `7e6e171`,
+  cleanly. Its NEWS bullet landed under "Changes in behavior", after the
+  masking bullet. It describes a fix and was moved, text unchanged, to
+  "Fixes and documentation", after the creation-snapshot entry
+  (`10e7cce`). The bullet told the history of `main` between #99 and
+  #100: a lake with such a name "attaches as of this version, but four
+  functions still wrote the name unquoted". No released version attached
+  such a lake at all. `build_attach_sql()` at `v0.6.0` and at `v0.9.0`
+  writes `ATTACH '%s' AS %s` with the bare name, and 0.9.0, installed
+  beside duckdb 2.0.1, stopped with "Parser Error: syntax error at or
+  near" for `primary` and for `order`, while `data`, an unreserved
+  keyword, and `trial` attached. So the entry was rewritten for a reader
+  of the release, in a commit of its own (`04bb61b`): a lake can be named
+  with a reserved word, why it could not before, and where the name is
+  quoted. The masking bullet still lists such a name among its three
+  parser errors that now attach, and the two agree. On the merged branch,
+  lakes named `primary` and `order` went through an ordinary session
+  with no error and no warning: a load and a rewrite with commit
+  metadata, a read of the first version, a lake option, a table's
+  inlining limit, a checkpoint, the table listing, and a detach. The
+  section has 14, 10, and 6 bullets. On the tarball built from `04bb61b`,
+  both `--as-cran` checks gave 0 errors, 0 warnings, and the HTML Tidy
+  note: 1,947 expectations passed and 20 tests skipped with the
+  extension, 555 passed and 340 skipped without it. `devtools::test()`:
+  48 files, 459 tests, 1,947 expectations passed, none failed, and the 20
+  tests of `test-postgres.R` skipped for want of a server. The spell
+  check, `urlchecker::url_check()`, and `pkgdown::check_pkgdown()` were
+  clean. `devtools::build_readme()` gave `README.md` and its lineage
+  image back byte for byte, and the built vignette pages match the
+  earlier tarball's apart from the two outputs that vary from run to run
+  (a row order in transactions, a file size in visualizing-your-lake).
 - **Cold read of the 1.0.0 release documents** (2026-12-23). A subagent
   read the rendered README, the Getting Started vignette, and the 1.0.0
   NEWS section, with no source files and no brief on what had changed. It
