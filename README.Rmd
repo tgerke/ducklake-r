@@ -62,23 +62,28 @@ install.packages("ducklake")
 pak::pak("tgerke/ducklake-r")
 ```
 
+### Requirements and setup
+
 ducklake requires the [duckdb](https://r.duckdb.org) R package version
-2.0.1 or newer, which ships DuckDB 2.0 and
+2.0.1 or newer. That is DuckDB 2.0, whose DuckLake extension implements
 [DuckLake 1.1](https://ducklake.select/docs/stable/specification/introduction).
 Lakes made with duckdb 1.5.2 or later open as they are; one made with
-duckdb 1.5.1 has to be migrated first. One caution for a team
+duckdb 1.5.1 has to be migrated first. A lake's catalog is the database
+that records its tables and every change to them. One caution for a team
 that shares a lake whose catalog is a DuckDB file: the first write from
 duckdb 2.0 puts that file in a storage format duckdb 1.5 cannot open, so
 upgrade every client of such a lake together. The Upgrading section of
 [Choosing a Deployment](https://tgerke.github.io/ducklake-r/articles/deployment.html)
 covers that, and the separate, opt-in migration of a lake's catalog format.
 
-DuckLake itself ships as a DuckDB extension. `attach_ducklake()` downloads
-it the first time it is needed and says where it put it, so there is no
-install step. In an interactive session, duckdb offers to create
-`~/.duckdb` the first time it connects; say yes and the download happens
-once per machine rather than once per session. Scripts and CI jobs get the
-same by setting `DUCKDB_R_HOME` in `~/.Renviron` or the job's environment.
+The DuckLake extension is not part of the duckdb package.
+`attach_ducklake()` downloads it the first time it is needed and says
+where it put it, so there is no install step. In an interactive session,
+duckdb offers to create `~/.duckdb` the first time it connects; say yes
+and the download happens once per machine rather than once per session.
+Scripts and CI jobs get the same by setting `DUCKDB_R_HOME` to a directory
+that survives the session, in `~/.Renviron` or the job's environment:
+`DUCKDB_R_HOME=~/.duckdb`, for example.
 `install_ducklake()` fetches the extension ahead of time, for container
 images and machines that are offline when the lake is attached, and
 `ducklake_extension_available()` reports whether it is already there.
