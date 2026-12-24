@@ -1159,7 +1159,17 @@
   in `test-postgres.R`, attaches through the PostgreSQL workflow's server
   and looks for the password in DuckLake's refusal of a missing lake and
   in `get_ducklake_info()`. It was written with no server at hand, so the
-  workflow is the only place it has run.
+  workflow is the only place it runs. On its first run there, on
+  PostgreSQL 15 and 19, the refusal's message and the lake's information
+  had the password masked, and a search of the serialized condition
+  found one copy, which was the test's doing. It had taken the condition
+  from `expect_error()`, which returns it with a backtrace that testthat
+  adds, and the source references in a backtrace hold the text of the
+  files its calls came from, the example string in the header of
+  `helper-postgres.R` included. Reproduced with no server: four copies
+  in the condition from `expect_error()`, all in source references, and
+  none in the one `tryCatch()` returns, which is what the test searches
+  now.
 - **PostgreSQL catalogs are tested in a workflow of their own**
   (2026-12-23). No test had attached a lake through PostgreSQL, and
   neither the October nor the December review ran one.
