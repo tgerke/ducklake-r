@@ -94,11 +94,14 @@ quote_ident <- function(x, conn = get_ducklake_connection()) {
   paste(quoted, collapse = ".")
 }
 
-#' Validate a bare SQL identifier
+#' Validate a simple SQL identifier
 #'
-#' Some statements (`CALL lake.set_option(...)`, `CHECKPOINT lake`) don't
-#' accept arbitrary quoted identifiers cleanly, so names used there must be
-#' plain identifiers. Aborts with a clear message otherwise.
+#' For the names that reach SQL text: a lake, a Quack catalog, a secret, a
+#' metadata schema. Letters, digits, and underscores only, so that a dot is
+#' never read as a path separator (`quote_ident()`, `split_table_name()`)
+#' and the name can sit inside a string literal as it is. A keyword such as
+#' `primary` passes: a lake name written as an identifier goes through
+#' `quote_ident()`, which quotes one. Aborts with a clear message otherwise.
 #'
 #' @param x The identifier to validate.
 #' @param arg Argument name for the error message.
@@ -119,8 +122,7 @@ check_identifier <- function(x, arg = "ducklake_name") {
 #'
 #' Uses the supplied name, or falls back to the currently USEd database.
 #' Aborts when neither is available, and validates the result with
-#' `check_identifier()` since the CALL statements it feeds require bare
-#' identifiers.
+#' `check_identifier()`.
 #'
 #' @param ducklake_name A catalog name, or `NULL` to infer it.
 #' @param conn A DBI connection.

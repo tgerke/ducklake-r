@@ -101,7 +101,7 @@ set_inlining_row_limit <- function(limit,
 
     call_sql <- sprintf(
       "CALL %s.set_option('data_inlining_row_limit', %d%s);",
-      ducklake_name, limit,
+      quote_ident(ducklake_name, conn), limit,
       option_scope_args(table_name, schema_name)
     )
 
@@ -407,7 +407,7 @@ checkpoint_ducklake <- function(ducklake_name = NULL) {
   }
   check_identifier(ducklake_name)
 
-  DBI::dbExecute(conn, sprintf("CHECKPOINT %s;", ducklake_name))
+  DBI::dbExecute(conn, sprintf("CHECKPOINT %s;", quote_ident(ducklake_name, conn)))
   dl_inform("Checkpoint completed for {.val {ducklake_name}}.")
 
   invisible(NULL)
