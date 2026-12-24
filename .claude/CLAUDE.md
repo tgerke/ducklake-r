@@ -1096,13 +1096,13 @@
   URIs of 18,458, and 1 mysql string of 6,812, and in each the secret is
   a lone quote or space character or the text `password=`. Of 68
   ordinary strings 65 come back with only the secret masked; the other
-  three are a signed link's parameters, a `?versionId=`, and a `#v=2`
-  fragment. The slowest of 74 adversarial shapes takes 0.04 s at 16,000
-  characters. A first attempt at the glued key passed every test and
-  made that family worse (34 strings, from 13), which only the fuzz
-  showed. The fuzz scripts are not in the repository; that session's
-  hand-over note says where they are, and they are worth a run after any
-  change to these patterns.
+  three are the settings in an S3 URL's query (`?s3_region=`), a
+  `?versionId=`, and a `#v=2` fragment. The slowest of 74 adversarial
+  shapes takes 0.04 s at 16,000 characters. A first attempt at the glued
+  key passed every test and made that family worse (34 strings, from
+  13), which only the fuzz showed. The fuzz scripts are not in the
+  repository; that session's hand-over note says where they are, and
+  they are worth a run after any change to these patterns.
   Read and not run, because the mysql extension is not installed here
   (`src/mysql_utils.cpp` on main): it takes `password` or `passwd`,
   double-quoted values with `\\` and `\"`, reads `MYSQL_PWD` when the
