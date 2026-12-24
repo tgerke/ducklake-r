@@ -1048,9 +1048,11 @@
   `ATTACH` error was found that quotes the statement. Confirmed with the
   name quoted: lakes named `primary`, `left`, and `order` attach, take
   tables, read, time travel, back up, and attach again. One thing they
-  cannot do: `commit_transaction()` writes the name bare in `CALL
+  could not do: `commit_transaction()` wrote the name bare in `CALL
   <name>.set_commit_message(...)`, so the author and the commit message
-  are dropped with a warning. That was left for a change of its own.
+  were dropped with a warning. That was left for a change of its own,
+  which followed on 2026-12-24 and found three more functions that wrote
+  the name bare; see the entry on a lake name written as an identifier.
   A connection string, a `meta_encryption_key`, or a `quack_token` with
   bytes that are not valid in its encoding (a password read from a
   latin1 file as if it were UTF-8, say) is refused at the top of
@@ -1463,3 +1465,93 @@
   hand; this file first listed it among the uncovered branches, which was
   wrong. In CI, `codecov/project` read 94.56% where the pull request
   without the server read 94.40%.
+- **A lake name is quoted wherever it is written as an identifier**
+  (2026-12-24, the change the masking entry left open; Travis approved
+  the plan with `checkpoint_ducklake()` in it and the Quack alias out).
+  Four functions wrote the lake name bare, where a reserved word is a
+  parser error: `commit_transaction()` in `CALL
+  <lake>.set_commit_message(...)`, with and without `extra_info`;
+  `set_ducklake_option()` at lake and schema scope and
+  `set_inlining_row_limit()` at schema and table scope in `CALL
+  <lake>.set_option(...)`; and `checkpoint_ducklake()` in `CHECKPOINT
+  <lake>`. On a lake named `primary` the commit warned "Could not set
+  commit metadata" and went through with no author, message, or extra
+  info, which is also how `with_transaction()` and
+  `restore_table_version()` commit. The other three calls stopped with
+  the parser error. The name now goes through `quote_ident()` in all
+  four. Confirmed on DuckDB 2.0.1 with duckdb-r 2.0.1 and extension
+  `08089b16dc` (macOS arm64), by raw statements first. `CALL
+  "primary".set_commit_message(...)` records the three fields, read back
+  from `"primary".snapshots()`. `CALL "primary".set_option(...)` works
+  at lake, schema, and table scope, and `CHECKPOINT "primary"` works.
+  Each is a parser error with the name bare, and `left` and `order`
+  behave the same. `duckdb_keywords()` lists 508 words. Written bare as
+  a lake name in those three statements, in `USE`, and in `FROM
+  <lake>.current_snapshot()`, the same 105 of them are parser errors:
+  the 75 of category `reserved` and 30 of the 36 of category
+  `type_function` (`columns`, `generated`, `map`, `struct`, `try_cast`,
+  and `tuple` parse). duckdb-r's `dbQuoteIdentifier()` quotes a name
+  that does not match `^[a-zA-Z_][a-zA-Z0-9_]*$` or whose lower-case
+  form is one of the 508. So `quote_ident()` quotes every keyword and
+  leaves any other name that passes `check_identifier()` bare, and none
+  of the 508 fails once quoted. An unreserved keyword such as `data`
+  worked bare and is now written `"data"`, as in the `ATTACH` since the
+  masking change (that entry's "quotes a reserved word" is this rule).
+  DuckDB matches a quoted name whatever its case (`"DATA"` reached the
+  lake `data`), so the statement means the same.
+  The four functions were found three ways, which agree. A `grep` of
+  `R/`. The whole suite in a scratch copy with every helper lake named
+  by one of the 105 keywords: on `main`, 455 tests gave 32 failures, 10
+  errors, and 78 warnings. The warnings were all `set_commit_message`.
+  The failures and errors were 7 `set_option` statements, 3 `CHECKPOINT`
+  statements, the expectations that followed from those and from the
+  dropped metadata, and 2 tests whose own SQL writes `USE <name>` bare
+  (`test-maintenance.R`, `test-nested-schemas.R`). With the change, 459
+  tests gave no failure, no warning, and those 2 errors. The third way
+  was a log of every statement duckdb-r prepared during the suite, from
+  a `trace()` on `duckdb:::rethrow_rapi_prepare`, with helper lakes
+  named by 44 unreserved keywords. DuckDB reads those bare and R quotes
+  them, so every code path runs to its end, and a name outside quotes
+  marks a statement that did not go through `quote_ident()`. On `main`,
+  3,686 of 12,096 statements named a helper lake and 95 held the name
+  outside quotes: 80 `set_commit_message`, 9 `set_option`, 4
+  `CHECKPOINT`, and the 2 `USE` of the tests. With the change, 12,428
+  statements, and only those 2.
+  `test-reserved-lake-names.R` attaches lakes named `primary`, `left`,
+  `order`, and `trial`, which is no keyword, on DuckDB-file catalogs in
+  every test mode. Each goes through a commit with metadata by both
+  forms of the `CALL`, options at lake, schema, and table scope, and a
+  checkpoint, and one more test pins the statement
+  `set_ducklake_option()` writes for a keyword and for an ordinary name.
+  Of eight mutations in a scratch copy, seven failed a test: each of
+  the five changed lines undone, the name quoted as a string in the
+  commit, and every name quoted in `set_ducklake_option()`. Every name
+  quoted in `commit_transaction()` passed, because DuckDB reads
+  `"trial"` and `trial` alike and no test pins that statement's text.
+  Through the changed package and outside the suite, a lake named
+  `primary` on a SQLite catalog committed with metadata, took the
+  options, and checkpointed. With a second lake named `order` attached
+  beside it and in use, `set_ducklake_option(ducklake_name =
+  "primary")` and `checkpoint_ducklake("primary")` reached the first.
+  Not run on a PostgreSQL or a Quack catalog. `devtools::test()` has
+  1,947 passing and 20 skipped without a PostgreSQL server, where `main`
+  had 1,894; the 53 more are the new file's. `R CMD check` on an export
+  gave no error, warning, or note with the extensions (1,947 passing
+  there too), and one note, for the development version, in the
+  CRAN-like run (555 passing, 340 skipped).
+  Left alone: `get_inlining_row_limit()` and `flush_inlined_data()` put
+  the lake name inside a string literal (`ducklake_options('primary')`),
+  where a keyword needs nothing. They do not escape it, so they depend
+  on `check_identifier()` to keep a quote out of the name.
+  `attach_quack("primary", ...)` is a parser error, because
+  `build_quack_attach_sql()` writes the alias bare (confirmed with no
+  server: the quoted alias parses and fails later, on the missing
+  token). It is a Quack catalog alias and not a lake.
+  `check_identifier()` still limits a lake name to letters, digits, and
+  underscores. Its comment said these statements do not take a quoted
+  name, which is not so on 2.0.1: `"my-lake"`, `"my lake"`, and `"a.b"`
+  worked in all three. The limit stays for the reasons the comment
+  gives now: the package reads a dot in a name as a path separator, and
+  the two string-literal uses above. Seen on the way and not touched:
+  `set_inlining_row_limit()` confirms a schema or table limit with
+  `{.val main}` in the message, cli markup that arrives as text.
