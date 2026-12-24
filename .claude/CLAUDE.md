@@ -1397,7 +1397,7 @@
   attaches as before and passes no `backend`. Any other value is an
   error, and so is `postgres` without a server, so that a mistyped value
   cannot pass on DuckDB files. The server keeps a variable of its own so
-  that setting it alone still means "run the 19 dedicated tests", which
+  that setting it alone still means "run the 20 dedicated tests", which
   is what the coverage workflow does. Nine tests assumed a DuckDB-file
   catalog. Five detach their lake and attach it again by hand, which
   names no backend (`test-attach-snapshot.R`, `test-catalog-version.R`,
