@@ -423,9 +423,12 @@ update_snapshot_metadata <- function(ducklake_name, snapshot_id, values, conn,
 #' there is no probe and no window between probe and write. Silent; a
 #' failure warns.
 #'
+#' @param mask The connection string of a catalog on a server, which the
+#'   error behind the warning can quote; `NULL` to show the error as it is.
 #' @returns Invisibly, `TRUE` when snapshot 0 was labeled.
 #' @noRd
-label_creation_snapshot <- function(ducklake_name, author, commit_message, conn) {
+label_creation_snapshot <- function(ducklake_name, author, commit_message, conn,
+                                    mask = NULL) {
   values <- list(author = author, commit_message = commit_message)
   values <- values[!vapply(values, is.null, logical(1))]
   if (length(values) == 0) {
@@ -440,8 +443,9 @@ label_creation_snapshot <- function(ducklake_name, author, commit_message, conn)
       ducklake_name, 0L, values, conn, condition = sole_and_blank
     ),
     error = function(e) {
+      reason <- if (is.null(mask)) e$message else mask_in_text(e$message, mask)
       cli::cli_warn(c(
-        "Could not label the lake's creation snapshot: {e$message}",
+        "Could not label the lake's creation snapshot: {reason}",
         "i" = "Label it later with {.code set_snapshot_metadata('{ducklake_name}', ..., snapshot_id = 0)}."
       ))
       0L

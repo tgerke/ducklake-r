@@ -11,7 +11,8 @@
 #'   `NULL`, the current database is used.
 #'
 #' @returns A one-row data frame with `ducklake_name`, `backend`,
-#'   `catalog` (the catalog file or connection string), `data_path`,
+#'   `catalog` (the catalog file, or the connection string with any
+#'   password in it shown as `***`, see [attach_ducklake()]), `data_path`,
 #'   `format_version`, `extension_version`, `encrypted`, and
 #'   `current_snapshot`. `format_version` is `"1.1"` for a lake created
 #'   with duckdb 2.0 and `"1.0"` for one created with duckdb 1.5, or with

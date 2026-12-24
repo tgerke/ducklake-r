@@ -219,6 +219,22 @@
 #' the rest from the secret. See
 #' \url{https://duckdb.org/docs/stable/configuration/secrets_manager}.
 #'
+#' A password that is written into `catalog_connection_string` is masked
+#' where the package shows the string. [get_ducklake_info()] reports
+#' `password=***`, or `user:***@host` for a `postgresql://` URI, and an
+#' error from the `ATTACH` is raised with the same masking. DuckLake and
+#' the catalog database's extension quote the whole string when a
+#' connection fails, so the password would otherwise print whenever the
+#' server could not be reached. Every value in the string is masked except
+#' those of settings known to hold no secret, such as `host`, `port`,
+#' `dbname`, `user`, and `sslmode`, so a mistyped `pasword=` is masked as
+#' well. The password part of a URI is masked, and the values in its query
+#' by the same rule. Two things stay outside the masking. When a
+#' string cannot be parsed, for example because a password with a space in
+#' it was not quoted, the complaint from the database's client library can
+#' quote a piece of it. And DuckDB itself keeps the string as it was given
+#' and lists it in `duckdb_databases()`. A secret avoids both.
+#'
 #' **Windows limitation:** The `postgres` and `mysql` DuckDB extensions are not
 #' available on Windows (MinGW toolchain). Only `duckdb` and `sqlite` backends
 #' work there. Use Linux, macOS, or WSL for PostgreSQL/MySQL backends.
@@ -420,6 +436,13 @@ attach_ducklake <- function(ducklake_name, lake_path,
     ))
   }
 
+  # DuckDB refuses a statement that is not valid UTF-8, so a string with
+  # other bytes in it can never attach, and R's regex functions warn about
+  # one with the whole string, a password or a key, quoted in the warning
+  check_valid_text(catalog_connection_string, "catalog_connection_string")
+  check_valid_text(meta_encryption_key, "meta_encryption_key")
+  check_valid_text(quack_token, "quack_token")
+
   if (missing(lake_path) || is.null(lake_path)) {
     cli::cli_abort(c(
       "A {.arg lake_path} is required.",
@@ -473,7 +496,7 @@ attach_ducklake <- function(ducklake_name, lake_path,
   if (backend == "duckdb" && !read_only && is_remote_path(catalog_path)) {
     cli::cli_abort(c(
       "DuckDB cannot write its catalog file to object storage.",
-      "x" = "The catalog would live at {.val {catalog_path}}.",
+      "x" = "The catalog would live at {.val {mask_connection_string(catalog_path)}}.",
       "i" = "Pass {.arg catalog_connection_string} with a local path for the catalog file; {.arg lake_path} then only sets where the Parquet data goes.",
       "i" = "Or attach an existing remote catalog with {.code read_only = TRUE}.",
       "i" = "Or pick a {.arg backend} whose catalog lives elsewhere, such as {.val sqlite} or {.val postgres}."
@@ -573,8 +596,22 @@ attach_ducklake <- function(ducklake_name, lake_path,
                                   create,
                                   metadata_schema,
                                   ducklake_version = ducklake_version,
-                                  quack_token = quack_token)
-  db_execute(attach_sql)
+                                  quack_token = quack_token,
+                                  alias = quote_ident(ducklake_name, conn))
+  # DuckLake and the catalog database's extension quote the connection
+  # string in their errors, a password in it included. The path of a local
+  # catalog file is no secret, and its errors are left as DuckDB gives them.
+  to_mask <- if (!is_local_catalog(backend, catalog_connection_string)) {
+    catalog_connection_string
+  }
+  if (is.null(to_mask)) {
+    db_execute(attach_sql)
+  } else {
+    tryCatch(
+      db_execute(attach_sql),
+      error = function(e) stop(mask_attach_error(e, to_mask))
+    )
+  }
 
   # Whether this call may have created the lake: not when the catalog was
   # already there
@@ -598,7 +635,7 @@ attach_ducklake <- function(ducklake_name, lake_path,
   # in use and a PostgreSQL database attached to the session, the label's
   # UPDATE fails on a SQLite catalog with "database is locked".
   if (may_have_created && !in_transaction(conn)) {
-    label_creation_snapshot(ducklake_name, author, commit_message, conn)
+    label_creation_snapshot(ducklake_name, author, commit_message, conn, mask = to_mask)
   }
 
   db_execute(sprintf("USE %s;", quote_ident(ducklake_name, conn)))
@@ -753,6 +790,10 @@ ensure_extensions <- function(backend, encrypted = FALSE, remote = FALSE) {
 #' @param ducklake_version Optional catalog format version for
 #'   DUCKLAKE_VERSION, `"1.0"` or `"1.1"`
 #' @param quack_token Optional token for META_TOKEN (`"quack"` backend)
+#' @param alias The lake's name as it is written after `AS`. A name that is
+#'   a reserved word (`primary`, `left`) has to be quoted there, or the
+#'   statement is a parser error, and DuckDB's parser error quotes the
+#'   statement, the connection string and the encryption key with it.
 #'
 #' @returns A SQL ATTACH statement string
 #' @keywords internal
@@ -768,7 +809,8 @@ build_attach_sql <- function(ducklake_name, lake_path, backend,
                               create = TRUE,
                               metadata_schema = NULL,
                               ducklake_version = NULL,
-                              quack_token = NULL) {
+                              quack_token = NULL,
+                              alias = ducklake_name) {
   connection_string <- switch(backend,
     duckdb = {
       ducklake_path <- if (!is.null(catalog_connection_string)) {
@@ -787,7 +829,7 @@ build_attach_sql <- function(ducklake_name, lake_path, backend,
   options <- character()
   
   if (!is.null(lake_path)) {
-    options <- c(options, sprintf("DATA_PATH '%s'", lake_path))
+    options <- c(options, sprintf("DATA_PATH %s", quote_sql(lake_path)))
   }
   
   if (read_only) {
@@ -862,8 +904,8 @@ build_attach_sql <- function(ducklake_name, lake_path, backend,
 
   if (length(options) > 0) {
     options_str <- paste(options, collapse = ", ")
-    sprintf("ATTACH '%s' AS %s (%s);", connection_string, ducklake_name, options_str)
+    sprintf("ATTACH %s AS %s (%s);", quote_sql(connection_string), alias, options_str)
   } else {
-    sprintf("ATTACH '%s' AS %s;", connection_string, ducklake_name)
+    sprintf("ATTACH %s AS %s;", quote_sql(connection_string), alias)
   }
 }
