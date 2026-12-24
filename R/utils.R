@@ -53,6 +53,24 @@ is_remote_path <- function(path) {
   grepl("^[A-Za-z][A-Za-z0-9+.-]*://", path)
 }
 
+#' Is a lake's catalog a database file on local disk?
+#'
+#' @param backend Catalog backend type.
+#' @param catalog_connection_string The string given to `attach_ducklake()`,
+#'   `NULL` for the default DuckDB catalog file.
+#' @returns `TRUE` for a DuckDB or SQLite file that is not a remote URI.
+#'   `FALSE` also for a string with a server's prefix (`postgres:`,
+#'   `mysql:`, `quack:`, `md:`) under the default backend: DuckLake reads
+#'   the catalog type from the prefix and connects to that server, whatever
+#'   `backend` says.
+#' @noRd
+is_local_catalog <- function(backend, catalog_connection_string) {
+  backend %in% c("duckdb", "sqlite") &&
+    (is.null(catalog_connection_string) ||
+       !(is_remote_path(catalog_connection_string) ||
+           grepl("^\\s*(postgres|mysql|quack|md):", catalog_connection_string)))
+}
+
 #' Quote a (possibly schema-qualified) identifier for SQL
 #'
 #' Splits `x` on `.` and quotes each part with [DBI::dbQuoteIdentifier()],
@@ -675,6 +693,24 @@ check_optional_string <- function(x, arg) {
   if (!is.null(x) &&
       (!is.character(x) || length(x) != 1 || is.na(x) || !nzchar(x))) {
     cli::cli_abort("{.arg {arg}} must be `NULL` or a single non-empty string.")
+  }
+  invisible(x)
+}
+
+#' Refuse a string with bytes that are not valid in its encoding
+#'
+#' The error does not quote the string, which may be a password or a key.
+#'
+#' @param x The value to check; anything but a character vector passes.
+#' @param arg Argument name for the error message.
+#' @returns `x`, invisibly.
+#' @noRd
+check_valid_text <- function(x, arg) {
+  if (is.character(x) && !all(validUTF8(enc2utf8(x)))) {
+    cli::cli_abort(c(
+      "{.arg {arg}} holds bytes that are not valid text.",
+      "i" = "DuckDB reads a statement as UTF-8. Check the encoding the string was read with."
+    ))
   }
   invisible(x)
 }
