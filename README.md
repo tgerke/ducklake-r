@@ -63,28 +63,34 @@ install.packages("ducklake")
 pak::pak("tgerke/ducklake-r")
 ```
 
+### Requirements and setup
+
 ducklake requires the [duckdb](https://r.duckdb.org) R package version
-2.0.1 or newer, which ships DuckDB 2.0 and [DuckLake
+2.0.1 or newer. That is DuckDB 2.0, whose DuckLake extension implements
+[DuckLake
 1.1](https://ducklake.select/docs/stable/specification/introduction).
-Lakes made with earlier versions open as they are. One caution for a
-team that shares a lake whose catalog is a DuckDB file: the first write
-from duckdb 2.0 puts that file in a storage format duckdb 1.5 cannot
-open, so upgrade every client of such a lake together. The Upgrading
-section of [Choosing a
+Lakes made with duckdb 1.5.2 or later open as they are; one made with
+duckdb 1.5.1 has to be migrated first. A lake’s catalog is the database
+that records its tables and every change to them. One caution for a team
+that shares a lake whose catalog is a DuckDB file: the first write from
+duckdb 2.0 puts that file in a storage format duckdb 1.5 cannot open, so
+upgrade every client of such a lake together. The Upgrading section of
+[Choosing a
 Deployment](https://tgerke.github.io/ducklake-r/articles/deployment.html)
-covers that, and the separate, opt-in migration of a lake's catalog
+covers that, and the separate, opt-in migration of a lake’s catalog
 format.
 
-DuckLake itself ships as a DuckDB extension. `attach_ducklake()`
-downloads it the first time it is needed and says where it put it, so
-there is no install step. In an interactive session, duckdb offers to
-create `~/.duckdb` the first time it connects; say yes and the download
-happens once per machine rather than once per session. Scripts and CI
-jobs get the same by setting `DUCKDB_R_HOME` in `~/.Renviron` or the
-job’s environment. `install_ducklake()` fetches the extension ahead of
-time, for container images and machines that are offline when the lake
-is attached, and `ducklake_extension_available()` reports whether it is
-already there.
+The DuckLake extension is not part of the duckdb package.
+`attach_ducklake()` downloads it the first time it is needed and says
+where it put it, so there is no install step. In an interactive session,
+duckdb offers to create `~/.duckdb` the first time it connects; say yes
+and the download happens once per machine rather than once per session.
+Scripts and CI jobs get the same by setting `DUCKDB_R_HOME` to a
+directory that survives the session, in `~/.Renviron` or the job’s
+environment: `DUCKDB_R_HOME=~/.duckdb`, for example.
+`install_ducklake()` fetches the extension ahead of time, for container
+images and machines that are offline when the lake is attached, and
+`ducklake_extension_available()` reports whether it is already there.
 
 ducklake manages its own DuckDB connection, so there is nothing to set
 up: just `attach_ducklake()` and go. If you prefer to supply your own
@@ -288,26 +294,29 @@ ducklake records lineage at the table level: which tables each snapshot
 touched, and why. The companion package
 [dplyneage](https://github.com/tgerke/dplyneage) traces lineage within a
 query, from each output column back to the source columns it came from.
-Lake tables are ordinary dbplyr lazy tables, so the pipelines that built
-the silver and gold layers above are also their lineage recipes. Pass
-them to `extract_lineage()` under the names they were materialized as,
-and it stitches the layers into one graph:
+Lake tables are ordinary dbplyr lazy tables, so the pipelines that first
+built the silver and gold layers above are also their lineage recipes.
+Pass them to `extract_lineage()` under the names they were materialized
+as, with the lake in front, and it stitches the layers into one graph.
+The lake is part of each name because a table read as
+`"silver.vehicles"` reaches DuckDB as `my_data_lake.silver.vehicles`,
+and dplyneage matches names exactly:
 
 ``` r
 library(dplyneage)
 
 lake_lineage <- extract_lineage(list(
-  "silver.vehicles" = silver,
-  "gold.vehicle_efficiency" = gold
+  "my_data_lake.silver.vehicles" = silver,
+  "my_data_lake.gold.vehicle_efficiency" = gold
 ))
 
 lineage_flow(lake_lineage, height = "450px")
 ```
 
-<img src="man/figures/README-lineage-1.png" alt="Column-level lineage diagram of the lake built in this README: the bronze.vehicles source table on the left feeds the silver.vehicles table in the middle, which feeds the gold.vehicle_efficiency table on the right. Each edge connects a column to the column it becomes, and the two computed columns carry their expressions as labels." width="100%" />
+<img src="man/figures/README-lineage-1.png" alt="Column-level lineage diagram of the lake built in this README, each table titled with the lake's name in front: the bronze.vehicles source table on the left feeds the silver.vehicles table in the middle, which feeds the gold.vehicle_efficiency table on the right. Each edge connects a column to the column it becomes, and the two computed columns carry their expressions as labels." width="100%" />
 
-`bronze.vehicles` feeds `silver.vehicles`, which feeds
-`gold.vehicle_efficiency`. A column that passes through unchanged
+Inside `my_data_lake`, `bronze.vehicles` feeds `silver.vehicles`, which
+feeds `gold.vehicle_efficiency`. A column that passes through unchanged
 connects with a plain edge. A column a pipeline computes carries its
 expression as a label, with `as.integer(cyl)` on the way into silver and
 `mpg > 25` on the way into gold. In an R session the diagram is
@@ -316,8 +325,8 @@ click one to isolate everything upstream and downstream of it. The same
 lineage answers impact questions as data:
 
 ``` r
-lineage_upstream(lake_lineage, "gold.vehicle_efficiency.efficient")
-#> [1] "bronze.vehicles.mpg" "silver.vehicles.mpg"
+lineage_upstream(lake_lineage, "my_data_lake.gold.vehicle_efficiency.efficient")
+#> [1] "my_data_lake.bronze.vehicles.mpg" "my_data_lake.silver.vehicles.mpg"
 ```
 
 Lineage reads the structure of a pipeline, not its data, which is why
@@ -388,10 +397,9 @@ detailed vignettes:
   snapshots as it needs without frequent compaction
 - **Multi-backend catalogs**: Use DuckDB (default), PostgreSQL, SQLite,
   or MySQL as the catalog database. A PostgreSQL or SQLite catalog lets
-  several clients use the lake at once ([DuckLake
-  specification](https://ducklake.select/docs/stable/specification/introduction)),
-  and a DuckDB catalog served over Quack does too (`backend = "quack"`,
-  experimental)
+  several clients use the lake at once ([Choosing a Catalog
+  Database](https://ducklake.select/docs/stable/duckdb/usage/choosing_a_catalog_database)),
+  and a DuckDB catalog served over Quack does too (`backend = "quack"`)
 - **Remote access over Quack**: Serve a DuckLake to other R sessions
   over the network and let several people read and write it at once,
   using DuckDB’s Quack protocol
@@ -465,9 +473,12 @@ detailed vignettes:
   `merge_into()` for conditional merges and staging-table syncs;
   `replace_table()` pipelines for bulk rewrites. All of them are
   versioned
-- **Complete audit trails**: Who changed what, when, and why, in a form
-  suitable for regulated industries. `options(ducklake.author = ...)`
-  names the author once for a whole session
+- **Complete audit trails**: Every commit records what changed and when,
+  and who changed it and why when it is given an author and a message.
+  `options(ducklake.author = ...)` names the author once for a whole
+  session, and the [Clinical Trial Data
+  Lake](https://tgerke.github.io/ducklake-r/articles/clinical-trial-datalake.html)
+  article follows such a trail through a regulated workflow
 - **Plain DBI underneath**: Lake tables are ordinary dbplyr lazy tables
   on a duckdb connection, so DBI, dbplyr, and the rest of the tidyverse
   work on them directly. `get_ducklake_connection()` hands you the

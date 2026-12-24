@@ -64,6 +64,7 @@ project directory or a shared location, and
 team.
 
 ```{r attach, message = FALSE}
+article_dir <- file.path(tempdir(), "clinical_trial_article")
 attach_ducklake("clinical_trial_lake", lake_path = article_dir, author = "Data Manager")
 ```
 

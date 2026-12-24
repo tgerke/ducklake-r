@@ -51,7 +51,8 @@ files with a single call.
 ## Setup
 
 ```{r create-lake, message = FALSE}
-attach_ducklake("sensor_lake", lake_path = vignette_temp_dir)
+lake_dir <- file.path(tempdir(), "sensor_lake")
+attach_ducklake("sensor_lake", lake_path = lake_dir)
 ```
 
 ## Small writes are automatically inlined
@@ -83,7 +84,7 @@ No Parquet files were created. All of the data is inlined in the catalog:
 conn <- get_ducklake_connection()
 DBI::dbGetQuery(
   conn,
-  sprintf("SELECT count(*) AS parquet_files FROM glob('%s/**/*.parquet');", vignette_temp_dir)
+  sprintf("SELECT count(*) AS parquet_files FROM glob('%s/**/*.parquet');", lake_dir)
 )
 ```
 
@@ -156,7 +157,7 @@ with_transaction(
 # This table has a Parquet file
 DBI::dbGetQuery(
   conn,
-  sprintf("SELECT count(*) AS parquet_files FROM glob('%s/**/*.parquet');", vignette_temp_dir)
+  sprintf("SELECT count(*) AS parquet_files FROM glob('%s/**/*.parquet');", lake_dir)
 )
 ```
 

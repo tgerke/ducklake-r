@@ -143,7 +143,7 @@ Let's create a sample DuckLake and explore what files it generates:
 
 ```{r create-sample-lake}
 # Create a temporary directory for our demo
-lake_dir <- file.path(vignette_temp_dir, "storage_demo")
+lake_dir <- file.path(tempdir(), "storage_demo")
 dir.create(lake_dir, showWarnings = FALSE, recursive = TRUE)
 
 # Create and populate a DuckLake

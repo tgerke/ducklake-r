@@ -2,13 +2,21 @@
 
 ## R CMD check results
 
-0 errors | 0 warnings | 0 notes
+0 errors | 0 warnings | 1 note
 
-Checked both with the extension present (all examples, tests, and vignettes
-execute) and with it absent (everything gates itself off and the check is
-still clean), since the latter is what the check farm will see.
+`R CMD check --as-cran` ran on the built tarball twice: with the extension
+present (all examples, tests, and vignettes execute) and with it absent
+(everything gates itself off), since the latter is what the check farm will
+see. Both runs gave the same result.
+
+The note is about the local machine: its copy of HTML Tidy is too old for R
+to validate the HTML manual, so that step was skipped ("Skipping checking
+HTML validation: 'tidy' doesn't look like recent enough HTML Tidy").
 
 ## This release
+
+This is the first CRAN update since 0.6.0. Versions 0.7.0 to 0.9.0 were
+GitHub releases.
 
 ducklake 1.0.0 requires duckdb >= 2.0.1. DuckDB 2.0 ships DuckLake 1.1, and
 the package wraps features that exist only in that extension version (nested
@@ -23,11 +31,18 @@ One test starts a second R process as a Quack server and attaches a lake
 through it. It is skipped on CRAN and on Windows, is gated on the extension
 like the rest, and runs in the GitHub Actions matrix on macOS and Linux.
 
+The tests in `test-postgres.R` attach a lake through a PostgreSQL catalog.
+They need a server, and skip unless the environment variable
+`DUCKLAKE_TEST_POSTGRES` names one. Only two GitHub Actions workflows set
+it, each with a PostgreSQL service container.
+
+## Reverse dependencies
+
+ducklake has no reverse dependencies on CRAN.
+
 ## Test environments
 
-* local macOS (aarch64), R 4.5.2
-* win-builder (devel and release)
-* mac-builder (release)
+* local macOS Tahoe 26.7.3 (aarch64), R 4.6.1
 * GitHub Actions: macOS, Windows, Ubuntu (devel, release, oldrel-1)
 
 ## Notes for reviewers

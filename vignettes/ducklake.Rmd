@@ -53,15 +53,20 @@ itself is a DuckDB extension, and the first `attach_ducklake()` downloads
 it and says where it went. The first time duckdb connects in an interactive
 session it offers to create `~/.duckdb`; say yes, and the download happens
 once instead of once per session. For scripts and CI, set `DUCKDB_R_HOME`
-in `~/.Renviron` or the job's environment.
+in `~/.Renviron` or the job's environment to a directory that survives the
+session, such as `DUCKDB_R_HOME=~/.duckdb`.
 
 ## Attach a lake
 
 One call opens a lake, and creates it first when nothing is at the path
-yet:
+yet. The lake here goes in a temporary directory, which R removes when the
+session ends. For a lake you mean to keep, give `lake_path` a folder of
+your own:
 
 ```{r attach, message=FALSE}
-attach_ducklake("my_lake", lake_path = vignette_temp_dir, author = "Data Engineer")
+lake_dir <- file.path(tempdir(), "my_lake")
+
+attach_ducklake("my_lake", lake_path = lake_dir, author = "Data Engineer")
 ```
 
 The same call with the same path opens the lake again in a later session.
@@ -70,8 +75,8 @@ then stops with an error instead of creating a new, empty lake.
 
 By default the catalog is a DuckDB database file stored next to the data,
 which is the right setup for one person on one machine. A lake that several
-people write to keeps its catalog in SQLite or PostgreSQL instead, and that
-is a one-argument change to this call.
+people write to keeps its catalog in SQLite or PostgreSQL instead, through
+the `backend` and `catalog_connection_string` arguments of this same call.
 [Choosing a Deployment](deployment.html) walks through the options.
 
 ## Add a table
@@ -206,10 +211,15 @@ for a bulk rewrite. All of them are versioned in the same way.
 list_table_snapshots("cars")
 ```
 
-Each row is one commit. `changes` summarizes what the commit did,
-`author`, `commit_message`, and `commit_extra_info` are the fields passed
-to `with_transaction()`, or to `attach_ducklake()` for snapshot 0, the
-lake's creation, and `snapshot_id` is the number from the confirmation.
+Each row is one commit, and `snapshot_id` is the number from its
+confirmation. `changes` lists the kinds of change the commit made, then
+what each one touched: a table that was created appears by name, and any
+other table by its id in the catalog. `author`, `commit_message`, and
+`commit_extra_info` are the fields passed to `with_transaction()`. The
+lake's creation is snapshot 0, recorded under the author given to
+`attach_ducklake()`. It is not listed here because it did not touch
+`cars`.
+
 Any earlier version can be read as a lazy table:
 
 ```{r version}
@@ -259,5 +269,5 @@ history included.
   storage, access, and day-one settings.
 - [Storage and Backups](storage-and-backups.html): the files on disk,
   backups, and maintenance.
-- [Clinical Trial Data Lake](clinical-trial-datalake.html): a complete
-  regulated workflow.
+- [Clinical Trial Data Lake](https://tgerke.github.io/ducklake-r/articles/clinical-trial-datalake.html):
+  a complete regulated workflow.

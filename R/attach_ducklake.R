@@ -28,8 +28,8 @@
 #'   directory too by default; give `catalog_connection_string` to place it
 #'   elsewhere, which is how a local catalog pairs with remote data.
 #' @param backend Catalog backend: `"duckdb"` (default), `"postgres"`,
-#'   `"sqlite"`, `"mysql"`, or `"quack"` (experimental: a DuckDB catalog
-#'   that a Quack server holds open for several clients, see Details).
+#'   `"sqlite"`, `"mysql"`, or `"quack"` (a DuckDB catalog that a Quack
+#'   server holds open for several clients, see Details).
 #' @param catalog_connection_string Backend-specific connection string:
 #'   \describe{
 #'     \item{`"duckdb"`}{Optional path for the catalog database file.
@@ -190,7 +190,7 @@
 #' migration (`automatic_migration`) is a separate, opt-in step.
 #' `vignette("deployment")` has the full sequence.
 #'
-#' **A catalog served over Quack (experimental).** A DuckDB-file catalog
+#' **A catalog served over Quack.** A DuckDB-file catalog
 #' admits one process at a time. With `backend = "quack"`, that file is
 #' opened by one DuckDB process running a Quack server (see
 #' [quack_serve()] and `vignette("quack-remote-access")`), and every
@@ -297,8 +297,8 @@
 #'   lake_path = "data_files/"
 #' )
 #'
-#' # A DuckDB catalog held open by a Quack server, shared by several clients
-#' # (experimental); the data path is a share every client mounts
+#' # A DuckDB catalog held open by a Quack server, shared by several clients;
+#' # the data path is a share every client mounts
 #' attach_ducklake(
 #'   "my_lake",
 #'   backend = "quack",

@@ -28,7 +28,8 @@ knitr::opts_knit$set(root.dir = vignette_temp_dir)
 library(ducklake)
 library(dplyr)
 
-attach_ducklake("checks_lake", lake_path = vignette_temp_dir)
+lake_dir <- file.path(tempdir(), "checks_lake")
+attach_ducklake("checks_lake", lake_path = lake_dir)
 
 df_cars <- data.frame(model = rownames(mtcars), mtcars, row.names = NULL)
 
@@ -308,7 +309,7 @@ again, and the `hp` rule reads as it did then:
 detach_ducklake("checks_lake")
 attach_ducklake(
   "checks_lake",
-  lake_path = vignette_temp_dir,
+  lake_path = lake_dir,
   snapshot_version = v_loaded
 )
 

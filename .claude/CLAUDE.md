@@ -239,7 +239,10 @@
   dependencies, so `README.Rmd` stays build-ignored and `README.md` is
   rendered locally with `devtools::build_readme()`. The lineage chunk
   renders without a warning only with dplyneage newer than 0.3.1, which
-  exempts a model's own sources from its unstitched-model check.
+  exempts a model's own sources from its unstitched-model check. Since
+  2026-12-23 the chunk names its models with the lake in front (see the
+  dplyneage entry of that date); CRAN had dplyneage 0.3.1 by then, so the
+  GitHub build is still the one to render with.
 - **The clinical article is pkgdown-only** (2026-09-09).
   `vignettes/articles/clinical-trial-datalake.Rmd` is built by pkgdown,
   not R CMD check, so it can use dplyneage (GitHub-only), haven, admiral,
@@ -642,8 +645,8 @@
   not exist, so `list_ducklake_tables()`, a `collect()` on a lake table,
   and `create_table()` fail until `DISCONNECT`, after which they work
   again. The DuckLake docs dropped "experimental" from the Quack catalog
-  option on 2026-11-03; the package's docs no longer attribute the label
-  to DuckLake and still carry it, pending a decision.
+  option on 2026-11-03, and the package dropped its own label on
+  2026-12-23 (see the 1.0.0 release decisions entry).
   `quack_serve()` on 2.0 never leaves a server open: with no `token` it
   uses the default Quack secret or generates a random token and returns
   it (`listen_uri`, `listen_url`, `auth_token`); `secret = name`,
@@ -918,6 +921,301 @@
   version as in the entry above. Other failed creating attaches were
   tried and leave nothing: an unknown option, `DUCKLAKE_VERSION '9.9'`,
   and a negative `DATA_INLINING_ROW_LIMIT`.
+- **1.0.0 release decisions** (2026-12-23, approved by Travis with the
+  release plan). *Experimental labels.* `create_check()` and
+  `run_checks()` keep theirs: they date from September 2026, reach CRAN
+  users for the first time in 1.0.0, and with the lifecycle at stable the
+  label is what leaves room to change their interface without a
+  deprecation cycle while the watch items in the validation-rules entry
+  stay open (DuckLake `CHECK` constraints, a SQL surface for tags).
+  `backend = "quack"` lost its label in `attach_ducklake()`, the README,
+  `vignette("deployment")`, and `vignette("quack-remote-access")`. The
+  label had come from DuckLake's docs, which dropped it on 2026-11-03;
+  the package's own surface is two arguments (`backend = "quack"` and
+  `quack_token`); and the live two-process test in `test-quack.R` passed
+  that day on duckdb 2.0.1. Tests do not cover Windows, where that test
+  is skipped, or several clients writing at once. A scratch probe the
+  same day, not in the suite, had two R processes attach one served
+  catalog on macOS and write together: each made a 2,000-row table, 20
+  single-row inserts into a shared table (every second one inside
+  `with_transaction()`), and a 500-row insert into it. No call failed,
+  the 46 snapshots had unique ids with the two clients' commits
+  interleaved inside 1.5 seconds, and all 1,043 shared rows were there.
+  One run is not a stress test. The "experimental" on
+  `write_deletion_vectors` in the `encrypted` documentation is DuckLake's
+  own label and stays. *NEWS.* The 1.0.0 section has three headings where
+  0.5.0 to 0.9.0 are flat lists: "Changes in behavior" first, then "New
+  features" and "Fixes and documentation". A note under the first says
+  those changes come without the deprecation cycle the 0.9.0 notes
+  promised, and why. Of the thirteen, eight follow from DuckDB 2.0 and
+  DuckLake 1.1, three refuse a call that used to leave something wrong
+  behind (`replace_table()` on a missing table, and the two attach
+  refusals DuckLake made only after writing an empty catalog file), and
+  two guard against a later catalog format (the format check and the 1.1
+  pin). Five development bullets were split across headings and the other
+  sixteen moved unchanged; a word-by-word comparison of the old and new
+  sections at that point found nothing dropped. One clause was added:
+  `quack_serve()` used to return the server's URI, read from `R/quack.R`
+  at `v0.9.0`, which ends in `invisible(uri)`. The cold read then changed
+  several bullets and moved the `auto_compact` rule out of the
+  documentation bullet, which made the thirteenth (see the next entry).
+  The section opens by saying it is the
+  first CRAN release since 0.6.0: 0.7.0 to 0.9.0 were GitHub releases,
+  and CRAN listed 0.6.0 on that date. R's news reader takes the headings
+  as categories and the opening lines as an entry
+  (`tools:::.build_news_db_from_package_NEWS_md()` flagged nothing).
+  *Checks.* `R CMD check --as-cran` on the 1.0.0 tarball gave 0 errors, 0
+  warnings, and 1 note, with the extension (1,687 expectations passed,
+  none skipped) and without it under `NOT_CRAN=false` (361 passed, 312
+  skipped). The note is local: macOS ships an HTML Tidy from 2006, so R
+  skips validating the HTML manual. win-builder and mac-builder were not
+  run before the pull request; `cran-comments.md` lists only what was.
+  *After #96 and #98.* Later that day `main` was merged into the branch
+  with the PostgreSQL tests. Git put #96's fix bullet under "Changes in
+  behavior", between the `metadata_schema` and time-travel bullets, as a
+  `git merge-tree` trial had shown it would, and it was moved to the top
+  of "Fixes and documentation". Both checks ran again on a tarball built
+  from `652f144`, with the same 0 errors, 0 warnings, and 1 note: 1,687
+  passed and 19 skipped with the extension, and 361 passed and 331
+  skipped without it. The 19 are the tests of `test-postgres.R`, which
+  need a server; none was run locally for this branch. A trial merge of
+  #99 (password masking) with the branch was clean after that, and its
+  NEWS bullet lands under "Changes in behavior", where the note's two
+  groups ("follow from DuckDB 2.0", "refuse a call ... or guard") do not
+  describe it, so the note wants a look when #99 merges.
+  *After #99* (2026-12-24). #99 merged that day, and `main` was merged
+  into the branch again at `246d588`, cleanly. The masking bullet kept
+  the place its author gave it on `main`, after the bullet on catalog
+  format 1.1, which here is under "Changes in behavior". It stays there:
+  `get_ducklake_info()$catalog` no longer returns a connection string as
+  given, and that comes without a deprecation cycle like the rest of the
+  section. The note under the heading gained a clause for it ("or keep a
+  password out of what the package returns and prints"), in a commit of
+  its own (`f136145`). Moving the bullet to "Fixes and documentation" was
+  the other choice, and splitting off the three parser errors it says now
+  attach was considered too; both were left, because the bullet reads as
+  one change. The section has 14, 10, and 5 bullets. On the tarball built
+  from `f136145`, both `--as-cran` checks gave 0 errors, 0 warnings, and
+  the HTML Tidy note: 1,894 expectations passed and 20 tests skipped with
+  the extension, 554 passed and 337 skipped without it. The 193 that now
+  pass without the extension are masking tests, which need no DuckDB
+  extension. `devtools::test()`: 47 files, 455 tests, 1,894 expectations
+  passed, none failed, and the 20 tests of `test-postgres.R` skipped for
+  want of a server. The spell check, `urlchecker::url_check()`, and
+  `pkgdown::check_pkgdown()` were clean. `devtools::build_readme()` gave
+  `README.md` and its lineage image back byte for byte, and the built
+  vignette pages match the earlier tarball's apart from the row order
+  that varies from run to run in transactions. No README or vignette text
+  describes what the merge changed.
+  *After #100* (2026-12-24). #100 merged that day (see the entry on a lake
+  name written as an identifier), and `main` was merged in at `7e6e171`,
+  cleanly. Its NEWS bullet landed under "Changes in behavior", after the
+  masking bullet. It describes a fix and was moved, text unchanged, to
+  "Fixes and documentation", after the creation-snapshot entry
+  (`10e7cce`). The bullet told the history of `main` between #99 and
+  #100: a lake with such a name "attaches as of this version, but four
+  functions still wrote the name unquoted". No released version attached
+  such a lake at all. `build_attach_sql()` at `v0.6.0` and at `v0.9.0`
+  writes `ATTACH '%s' AS %s` with the bare name, and 0.9.0, installed
+  beside duckdb 2.0.1, stopped with "Parser Error: syntax error at or
+  near" for `primary` and for `order`, while `data`, an unreserved
+  keyword, and `trial` attached. So the entry was rewritten for a reader
+  of the release, in a commit of its own (`04bb61b`): a lake can be named
+  with a reserved word, why it could not before, and where the name is
+  quoted. The masking bullet still lists such a name among its three
+  parser errors that now attach, and the two agree. On the merged branch,
+  lakes named `primary` and `order` went through an ordinary session
+  with no error and no warning: a load and a rewrite with commit
+  metadata, a read of the first version, a lake option, a table's
+  inlining limit, a checkpoint, the table listing, and a detach. The
+  section has 14, 10, and 6 bullets. On the tarball built from `04bb61b`,
+  both `--as-cran` checks gave 0 errors, 0 warnings, and the HTML Tidy
+  note: 1,947 expectations passed and 20 tests skipped with the
+  extension, 555 passed and 340 skipped without it. `devtools::test()`:
+  48 files, 459 tests, 1,947 expectations passed, none failed, and the 20
+  tests of `test-postgres.R` skipped for want of a server. The spell
+  check, `urlchecker::url_check()`, and `pkgdown::check_pkgdown()` were
+  clean. `devtools::build_readme()` gave `README.md` and its lineage
+  image back byte for byte, and the built vignette pages match the
+  earlier tarball's apart from the two outputs that vary from run to run
+  (a row order in transactions, a file size in visualizing-your-lake).
+- **Cold read of the 1.0.0 release documents** (2026-12-23). A subagent
+  read the rendered README, the Getting Started vignette, and the 1.0.0
+  NEWS section, with no source files and no brief on what had changed. It
+  was not fully blind: the harness loads this file into every subagent,
+  which the reviewer said in its report. Of sixteen findings, each was
+  checked against the code or DuckLake's docs before anything changed.
+  Fixed: NEWS and README said lakes from earlier versions open as they
+  are, which holds for 1.0 catalogs only (ducklake 0.6.0 allowed duckdb
+  1.5.1, whose 0.4 catalogs need `automatic_migration`; DuckLake's
+  upgrading page says "Catalogs from before 1.0 ... require migration even
+  for read-only use"). "Table references are now sent to DuckDB fully
+  qualified" has one exception, a table read by a bare name, and the
+  sentence about shadowing had the schema and the database the wrong way
+  round. The old three-part rule is stated (`split_table_name()` at
+  `v0.9.0` kept the last two parts). The `auto_compact` rule covers
+  `flush_inlined_data()`, `merge_adjacent_files()`, and
+  `rewrite_data_files()`, not every maintenance call (DuckLake's
+  checkpoint page), and it moved to "Changes in behavior". The NEWS says
+  that adding a second to a fresh snapshot's time is now refused (probe:
+  refused right after the commit, accepted 1.2 seconds later).
+  `quack_serve()`'s returned data frame is named, and the deletion-vector
+  clause names the experimental option. The README's several-clients
+  claim linked DuckLake's specification introduction, which does not
+  mention clients, and now links "Choosing a Catalog Database". The README
+  says the lineage recipes are the pipelines that first built the layers,
+  because the later rebuild's cast of `gear` is not in them. Getting
+  Started linked the pkgdown-only clinical article by a relative path,
+  dead on CRAN, and now uses the full URL. Left for Travis at first (the
+  entry after this one has what became of them): the shown
+  code uses a `vignette_temp_dir` that a hidden chunk defines (a
+  convention in ten vignettes); "in a form suitable for regulated
+  industries" beside commits that can carry no author; the Installation
+  section's paragraphs sitting under the "Development version" heading,
+  and `DUCKDB_R_HOME` given without an example value; the long sentence
+  about the history columns in Getting Started; no way out offered for a
+  schema whose own name contains a dot; and the user name and temp path
+  that lazy-table headers print in built vignettes, which the 0.6.0
+  vignette on CRAN has too. Checked and kept: "Quack is stable in DuckDB
+  2.0" (DuckDB's 1.5 docs call the 1.5.3 Quack a "beta release", the May
+  2026 post promised "a first production release together with DuckDB
+  2.0", and the 2.0 docs carry no such warning) and "restricted at the
+  schema level" (DuckLake's access control guide describes path policies
+  at the schema level). Not run: migrating a 0.4 catalog on duckdb 2.0.1,
+  which needs a catalog written by duckdb 1.5.1. Read instead, in
+  `ducklake_initializer.cpp` on DuckLake's `v2.0-cyanoptera` branch:
+  without `AUTOMATIC_MIGRATION` a catalog older than 1.0 is refused
+  ("pre-1.0 and dev catalogs always require migration"), and with it
+  `MigrateV04()` takes a 0.4 catalog to 1.0 and `MigrateV10()` on to 1.1
+  when that is the target, which it is under the package's pin.
+- **The cold-read items that were left, after Travis's "Fix them"**
+  (2026-12-23). Asked whether to fix the Getting Started and README items
+  the entry above lists as left, Travis answered "Fix them". *Getting
+  Started.* The first call makes its directory in the shown code
+  (`lake_dir <- file.path(tempdir(), "my_lake")`), and the text says R
+  removes that directory when the session ends. `attach_ducklake()`
+  creates a lake directory that is missing (`dir.exists()` was `FALSE`
+  before the call and `TRUE` after). The hidden chunk still sets knitr's
+  working directory. The other nine vignettes kept `vignette_temp_dir` in
+  their code, fifteen uses outside the setup chunks with `file.path()` and
+  `glob()` calls among them; that sweep was left as a follow-up and done
+  the next day (the entry after this one). The
+  history paragraph is split into short sentences and says what `changes`
+  holds: `list_table_snapshots()$changes` is a list of data frames with a
+  `key` and a `value` column, a created table's value is its qualified
+  name (`main.cars`), and the other keys carry a table id (`"1"`, and
+  `"2"` once `restore_table_version()` has rebuilt the table), read with
+  `str()`. Snapshot 0 is absent from `list_table_snapshots("cars")` and
+  present in `list_table_snapshots()`, under the author given to
+  `attach_ducklake()`. "A one-argument change" for a SQLite or PostgreSQL
+  catalog was wrong for both: `attach_ducklake()` aborts without a
+  `catalog_connection_string` for every backend but `duckdb`.
+  *`DUCKDB_R_HOME`.* The README and Getting Started give
+  `DUCKDB_R_HOME=~/.duckdb` as an example, the value
+  `vignette("deployment")` already used. duckdb-r 2.0.1 reads the variable
+  in `fixed_storage_home()` and runs `path.expand()` on it, so the `~`
+  works from `~/.Renviron`, where R does not expand it, and extensions go
+  to `<value>/extensions`. *README Installation.* The three paragraphs
+  after the development-version line have a heading of their own,
+  "Requirements and setup". "which ships DuckDB 2.0 and DuckLake 1.1"
+  became "That is DuckDB 2.0, whose DuckLake extension implements DuckLake
+  1.1", and the next paragraph opens by saying the extension is not part
+  of the duckdb package. The catalog is defined in the sentence before the
+  word is first used. *README audit trails.* "Who changed what, when, and
+  why, in a form suitable for regulated industries" became "Every commit
+  records what changed and when, and who changed it and why when it is
+  given an author and a message", with a pointer to the clinical article
+  where the claim about regulated industries was. The recommendation had
+  left this one to Travis's judgment, so it is a commit of its own
+  (`652f144`) that can be dropped. "Complete audit trails" in the bullet's
+  label and in two earlier README sentences was not touched. *Still
+  open.* A way out for a schema whose own name contains a dot (a NEWS
+  item, and none was tested), the user name and temp path in lazy-table
+  headers, and an install line for dplyneage in the README (which version
+  to name is open: the README entry above says the lineage chunk needs a
+  dplyneage newer than CRAN's 0.3.1 to render without a warning, and that
+  was not run again). The nine vignettes above were on this list until the
+  entry after this one.
+- **Every vignette's shown code sets the directory it uses** (2026-12-24,
+  after Travis's "Fix the nine"). Nine vignettes attached their lake at
+  `vignette_temp_dir`, a name only the hidden setup chunk set, so the
+  printed code could not be run. The first shown chunk of each now has
+  `lake_dir <- file.path(tempdir(), "<lake name>")`, and the later uses
+  follow it (`25c1e9d`). In loading-data the CSV file and the legacy
+  database go straight under `tempdir()`, and storage-and-backups, which
+  already showed a `lake_dir`, starts it from `tempdir()`. The hidden
+  chunks are unchanged and still set knitr's working directory. The
+  directory names have to differ between vignettes, because `R CMD build`
+  knits them all in one R process with one `tempdir()` (every page of the
+  earlier tarball that prints a path shows the same `Rtmp` name). They are
+  the lake names, which already differed. The count of nine came from a
+  search for that one name. A scan of every Rmd for names assigned only
+  in chunks with `include = FALSE` or `echo = FALSE` and used in shown
+  ones found one more: the clinical article attached at `article_dir`.
+  Its attach chunk now sets that name as well, to the value the hidden
+  chunk uses, so the hidden chunk still empties and creates the directory
+  before a build. That is a commit of its own (`480a1d8`), because Travis
+  was asked about nine. The scan finds no such name in any Rmd now, the
+  README included. *Confirmed on duckdb 2.0.1.* Each of the nine was
+  rendered to markdown before and after, one R process each. The outputs
+  differ in the edited lines, in the paths storage-and-backups prints,
+  and in one number: `get_table_info()` in visualizing-your-lake gives
+  the delete file as 1,272 bytes where it gave 1,358, in nine renders of
+  each version. A delete file is a Parquet file of `file_path` and `pos`,
+  and `file_path` holds the data file's full path (probe: a lake path 41
+  characters longer made the delete file 218 bytes larger and left the
+  data file's size alone), and the lake path here is 17 characters
+  shorter. No sentence in the vignette quotes the number. Three other
+  differences vary from run to run in both versions and are not from the
+  edit: the order of the change-feed rows in modifying-tables, the order
+  of a grouped result in transactions, and the size of the telemetry data
+  file in visualizing-your-lake (65,640, 65,650, or 65,654 bytes over
+  nine renders of each). The built pages of the new tarball differ from
+  the earlier one's only in lines of those kinds. Then the shown,
+  evaluated chunks alone, with every hidden chunk left out, ran to the
+  end in a fresh R process and an empty working directory, for Getting
+  Started and each of the nine; deployment and quack-remote-access
+  evaluate nothing. The article was not rendered here, because admiral
+  and pharmaversesdtm are not installed. Its first shown lines were run
+  by hand (the attach creates the directory, and the transfer folder is
+  then created inside it), its two definitions are the same line, and
+  the pkgdown job builds it on the pull request. Both `--as-cran` checks
+  on the tarball built from `25c1e9d` gave 0 errors, 0 warnings, and the
+  HTML Tidy note: 1,687 expectations passed and 19 tests skipped with the
+  extension, 361 passed and 331 skipped without. The spell check,
+  `urlchecker::url_check()`, and `pkgdown::check_pkgdown()` were clean.
+  `devtools::test()` was not run again, since nothing under `R/` or
+  `tests/` changed, and there was no second cold read. Seen on the way
+  and left alone: data-inlining has a hidden chunk that sets the inlining
+  limit back to 10 after the shown `set_inlining_row_limit(0)`. No shown
+  chunk after it writes rows, so a reader's results match the page.
+- **dplyneage stitches lake tables on their lake-qualified names**
+  (2026-12-23). `extract_lineage()` connects a source table to a model on
+  an exact name match, and since the nested-schemas work a lake table read
+  by a dotted name reaches DuckDB with the lake in front
+  (`get_ducklake_table("silver.vehicles")` renders `FROM
+  my_data_lake.silver.vehicles`). An undotted name still goes through
+  `dplyr::tbl()` and renders `FROM cars`, while `table_sql("cars")`, which
+  the package's own statements use, gives `<lake>.main.cars` (all three
+  read with `sql_render()` and `table_sql()` that day).
+  Rendered from `main` at `1fb52de` with dplyneage 0.3.1.9000, the README's
+  lineage chunk, whose models were named `"silver.vehicles"` and
+  `"gold.vehicle_efficiency"`, warned "Some source tables were not
+  stitched to similarly named models", drew two separate graphs, and
+  `lineage_upstream()` returned the silver column alone. With the models
+  named `"my_data_lake.silver.vehicles"` and
+  `"my_data_lake.gold.vehicle_efficiency"` the chunk gives one bronze to
+  silver to gold graph and no warning, and the node titles carry the
+  lake's name. The README does that, and every other printed result in it
+  came out as before. Not acted on: the clinical article draws one model,
+  which the live site still renders, but its sentence that the silver
+  recipes stitch with `extract_lineage(silver_recipes)` was not run
+  again; dplyneage's own ducklake articles were not rebuilt; and matching
+  a short model name to a lake-qualified source would be a change in
+  dplyneage. `devtools::build_readme()` (devtools 2.5.2) stops until
+  every development dependency is installed, the `Config/Needs/website`
+  packages and what they import included (carrier, lobstr, mirai, and
+  nanonext on that date).
 - **`codecov/project` compares line counts across covr versions**
   (2026-12-23). covr 4.1.0 reached CRAN on 2026-12-01 and counts 3,730
   lines in this package where 3.6.5 counted 4,370, with no change to the

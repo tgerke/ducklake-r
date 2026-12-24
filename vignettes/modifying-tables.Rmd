@@ -31,7 +31,8 @@ library(ducklake)
 library(dplyr)
 
 # Setup for examples
-attach_ducklake("modifying_tables_lake", lake_path = vignette_temp_dir)
+lake_dir <- file.path(tempdir(), "modifying_tables_lake")
+attach_ducklake("modifying_tables_lake", lake_path = lake_dir)
 
 # Load a sample dataset
 with_transaction(
