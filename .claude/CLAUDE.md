@@ -1148,7 +1148,11 @@
   `test-connection-string-masking.R` and need no server: the error tests
   raise a real DuckDB error with `SELECT error(...)` through a mocked
   `db_execute()`, and the one that serializes the condition skips on
-  CRAN, because it depends on how duckdb-r and rlang build it.
+  CRAN, because it depends on how duckdb-r and rlang build it. One more,
+  in `test-postgres.R`, attaches through the PostgreSQL workflow's server
+  and looks for the password in DuckLake's refusal of a missing lake and
+  in `get_ducklake_info()`. It was written with no server at hand, so the
+  workflow is the only place it has run.
 - **`codecov/project` compares line counts across covr versions**
   (2026-12-23). covr 4.1.0 reached CRAN on 2026-12-01 and counts 3,730
   lines in this package where 3.6.5 counted 4,370, with no change to the
@@ -1159,7 +1163,8 @@
 - **PostgreSQL catalogs are tested in a workflow of their own**
   (2026-12-23). No test had attached a lake through PostgreSQL, and
   neither the October nor the December review ran one.
-  `tests/testthat/test-postgres.R` has 19 tests, and
+  `tests/testthat/test-postgres.R` has 20 tests (19 from this work, and
+  one for the masked password that came with the masking), and
   `.github/workflows/postgres.yaml` runs them on Ubuntu against a
   PostgreSQL service container, one job for 15, the oldest major version
   still supported, and one for 19, the newest. They skip everywhere else,
@@ -1319,11 +1324,11 @@
   an empty file until R refused them. Nothing stays attached or
   registered, and in autocommit the connection is usable afterwards; this
   was not tried inside a caller's transaction. The first message quotes
-  the connection
-  string, password included, and `get_ducklake_info()$catalog` returns
-  the string as it was given, so a password written into it shows in
-  both. Not acted on: the help page already points to DuckDB secrets, and
-  masking the value would change what `get_ducklake_info()` returns.
+  the connection string, password included, and
+  `get_ducklake_info()$catalog` returned the string as it was given, so a
+  password written into it showed in both. Both are masked since the same
+  day, see the entry on a password in a catalog connection string above;
+  `test-postgres.R` has a test for it that the PostgreSQL workflow runs.
 - **Several clients on one PostgreSQL catalog** (2026-12-23). A second
   DuckDB instance on the same catalog sees commits at once. The commit
   confirmation names this client's snapshot when a neighbor commits
