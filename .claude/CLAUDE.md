@@ -983,6 +983,30 @@
   NEWS bullet lands under "Changes in behavior", where the note's two
   groups ("follow from DuckDB 2.0", "refuse a call ... or guard") do not
   describe it, so the note wants a look when #99 merges.
+  *After #99* (2026-12-24). #99 merged that day, and `main` was merged
+  into the branch again at `246d588`, cleanly. The masking bullet kept
+  the place its author gave it on `main`, after the bullet on catalog
+  format 1.1, which here is under "Changes in behavior". It stays there:
+  `get_ducklake_info()$catalog` no longer returns a connection string as
+  given, and that comes without a deprecation cycle like the rest of the
+  section. The note under the heading gained a clause for it ("or keep a
+  password out of what the package returns and prints"), in a commit of
+  its own (`f136145`). Moving the bullet to "Fixes and documentation" was
+  the other choice, and splitting off the three parser errors it says now
+  attach was considered too; both were left, because the bullet reads as
+  one change. The section has 14, 10, and 5 bullets. On the tarball built
+  from `f136145`, both `--as-cran` checks gave 0 errors, 0 warnings, and
+  the HTML Tidy note: 1,894 expectations passed and 20 tests skipped with
+  the extension, 554 passed and 337 skipped without it. The 193 that now
+  pass without the extension are masking tests, which need no DuckDB
+  extension. `devtools::test()`: 47 files, 455 tests, 1,894 expectations
+  passed, none failed, and the 20 tests of `test-postgres.R` skipped for
+  want of a server. The spell check, `urlchecker::url_check()`, and
+  `pkgdown::check_pkgdown()` were clean. `devtools::build_readme()` gave
+  `README.md` and its lineage image back byte for byte, and the built
+  vignette pages match the earlier tarball's apart from the row order
+  that varies from run to run in transactions. No README or vignette text
+  describes what the merge changed.
 - **Cold read of the 1.0.0 release documents** (2026-12-23). A subagent
   read the rendered README, the Getting Started vignette, and the 1.0.0
   NEWS section, with no source files and no brief on what had changed. It
