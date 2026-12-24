@@ -66,8 +66,8 @@ get_metadata_table("ducklake_snapshot") |> dplyr::collect()
 #> # A tibble: 2 × 5
 #>   snapshot_id snapshot_time       schema_version next_catalog_id next_file_id
 #>         <dbl> <dttm>                       <dbl>           <dbl>        <dbl>
-#> 1           0 2026-12-23 23:27:01              0               1            0
-#> 2           1 2026-12-23 23:27:01              1               2            1
+#> 1           0 2026-12-24 06:50:57              0               1            0
+#> 2           1 2026-12-24 06:50:57              1               2            1
 
 # Which Parquet files back the lake?
 get_metadata_table("ducklake_data_file") |>
@@ -76,7 +76,7 @@ get_metadata_table("ducklake_data_file") |>
 #> # A tibble: 1 × 2
 #>   data_file_id path                                                 
 #>          <dbl> <chr>                                                
-#> 1            0 ducklake-01a2a53a-c3fb-725d-8e68-72176382d752.parquet
+#> 1            0 ducklake-01a2a6d1-33e2-78cb-87bb-79cf776b57da.parquet
 
 detach_ducklake("meta_lake", shutdown = TRUE)
 unlink(lake_dir, recursive = TRUE)

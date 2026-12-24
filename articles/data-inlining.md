@@ -292,11 +292,11 @@ inlined insert or delete creates a snapshot, just like a regular write:
 snapshots <- list_table_snapshots("readings")
 snapshots
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-23 23:27:36              1
-#> 2           2 2026-12-23 23:27:37              2
-#> 3           3 2026-12-23 23:27:37              2
-#> 4           5 2026-12-23 23:27:37              3
-#> 5           6 2026-12-23 23:27:38              3
+#> 1           1 2026-12-24 06:51:51              1
+#> 2           2 2026-12-24 06:51:52              2
+#> 3           3 2026-12-24 06:51:52              2
+#> 4           5 2026-12-24 06:51:53              3
+#> 5           6 2026-12-24 06:51:53              3
 #>                                                   changes      author
 #> 1        tables_created, inlined_insert, main.readings, 1 Sensor Team
 #> 2 tables_altered, inlined_insert, inlined_delete, 1, 1, 1 Sensor Team

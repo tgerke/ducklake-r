@@ -129,7 +129,7 @@ cars_data |>
   select(mpg, cyl, hp) |>
   head(3)
 #> # A query:  ?? x 3
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpNckOnw/ducklake/ducklake25a94862392.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpYA8TJG/ducklake/ducklake26c25ec0f307.duckdb]
 #>     mpg   cyl    hp
 #>   <dbl> <dbl> <dbl>
 #> 1  21       6   110
@@ -226,7 +226,7 @@ get_ducklake_table("cars") |>
   select(mpg, kpl) |>
   head(3)
 #> # A query:  ?? x 2
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpNckOnw/ducklake/ducklake25a94862392.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpYA8TJG/ducklake/ducklake26c25ec0f307.duckdb]
 #>     mpg   kpl
 #>   <dbl> <dbl>
 #> 1  21    8.93
@@ -258,8 +258,8 @@ lists every snapshot that touched a table:
 
 list_table_snapshots("cars")
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-23 23:27:41              1
-#> 2           2 2026-12-23 23:27:42              2
+#> 1           1 2026-12-24 06:51:58              1
+#> 2           2 2026-12-24 06:51:59              2
 #>                                                              changes
 #> 1                 tables_created, tables_inserted_into, main.cars, 1
 #> 2 tables_altered, tables_inserted_into, tables_deleted_from, 1, 1, 1
@@ -283,7 +283,7 @@ from the confirmation. Any earlier version can be read as a lazy table:
 get_ducklake_table_version("cars", version = 1) |>
   head(3)
 #> # A query:  ?? x 11
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpNckOnw/ducklake/ducklake25a94862392.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpYA8TJG/ducklake/ducklake26c25ec0f307.duckdb]
 #>     mpg   cyl  disp    hp  drat    wt  qsec    vs    am  gear  carb
 #>   <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl>
 #> 1  21       6   160   110  3.9   2.62  16.5     0     1     4     4
@@ -301,9 +301,9 @@ restore_table_version("cars", version = 1, author = "Data Engineer")
 
 list_table_snapshots("cars")
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-23 23:27:41              1
-#> 2           2 2026-12-23 23:27:42              2
-#> 3           3 2026-12-23 23:27:42              3
+#> 1           1 2026-12-24 06:51:58              1
+#> 2           2 2026-12-24 06:51:59              2
+#> 3           3 2026-12-24 06:51:59              3
 #>                                                                 changes
 #> 1                    tables_created, tables_inserted_into, main.cars, 1
 #> 2    tables_altered, tables_inserted_into, tables_deleted_from, 1, 1, 1

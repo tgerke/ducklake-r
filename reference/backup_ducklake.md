@@ -100,7 +100,7 @@ backup_dir <- backup_ducklake(
 #> Catalog backed up successfully.
 #> Data files backed up successfully (1 directory).
 #> Backup completed:
-#> /tmp/RtmpZlV4Do/my_lake188f3e65518a/backups/backup_20261223_232649
+#> /tmp/Rtmp8hsnrt/my_lake19a3757b04b0/backups/backup_20261224_065041
 
 # Restore (override_data_path needed when location differs):
 # detach_ducklake("my_lake")
