@@ -970,6 +970,19 @@
   skipped). The note is local: macOS ships an HTML Tidy from 2006, so R
   skips validating the HTML manual. win-builder and mac-builder were not
   run before the pull request; `cran-comments.md` lists only what was.
+  *After #96 and #98.* Later that day `main` was merged into the branch
+  with the PostgreSQL tests. Git put #96's fix bullet under "Changes in
+  behavior", between the `metadata_schema` and time-travel bullets, as a
+  `git merge-tree` trial had shown it would, and it was moved to the top
+  of "Fixes and documentation". Both checks ran again on a tarball built
+  from `652f144`, with the same 0 errors, 0 warnings, and 1 note: 1,687
+  passed and 19 skipped with the extension, and 361 passed and 331
+  skipped without it. The 19 are the tests of `test-postgres.R`, which
+  need a server; none was run locally for this branch. A trial merge of
+  #99 (password masking) with the branch was clean after that, and its
+  NEWS bullet lands under "Changes in behavior", where the note's two
+  groups ("follow from DuckDB 2.0", "refuse a call ... or guard") do not
+  describe it, so the note wants a look when #99 merges.
 - **Cold read of the 1.0.0 release documents** (2026-12-23). A subagent
   read the rendered README, the Getting Started vignette, and the 1.0.0
   NEWS section, with no source files and no brief on what had changed. It
@@ -997,7 +1010,8 @@
   says the lineage recipes are the pipelines that first built the layers,
   because the later rebuild's cast of `gear` is not in them. Getting
   Started linked the pkgdown-only clinical article by a relative path,
-  dead on CRAN, and now uses the full URL. Left for Travis: the shown
+  dead on CRAN, and now uses the full URL. Left for Travis at first (the
+  entry after this one has what became of them): the shown
   code uses a `vignette_temp_dir` that a hidden chunk defines (a
   convention in ten vignettes); "in a form suitable for regulated
   industries" beside commits that can carry no author; the Installation
@@ -1018,6 +1032,52 @@
   ("pre-1.0 and dev catalogs always require migration"), and with it
   `MigrateV04()` takes a 0.4 catalog to 1.0 and `MigrateV10()` on to 1.1
   when that is the target, which it is under the package's pin.
+- **The cold-read items that were left, after Travis's "Fix them"**
+  (2026-12-23). Asked whether to fix the Getting Started and README items
+  the entry above lists as left, Travis answered "Fix them". *Getting
+  Started.* The first call makes its directory in the shown code
+  (`lake_dir <- file.path(tempdir(), "my_lake")`), and the text says R
+  removes that directory when the session ends. `attach_ducklake()`
+  creates a lake directory that is missing (`dir.exists()` was `FALSE`
+  before the call and `TRUE` after). The hidden chunk still sets knitr's
+  working directory. The other nine vignettes keep `vignette_temp_dir` in
+  their code, fifteen uses outside the setup chunks with `file.path()` and
+  `glob()` calls among them; that sweep was left as a follow-up. The
+  history paragraph is split into short sentences and says what `changes`
+  holds: `list_table_snapshots()$changes` is a list of data frames with a
+  `key` and a `value` column, a created table's value is its qualified
+  name (`main.cars`), and the other keys carry a table id (`"1"`, and
+  `"2"` once `restore_table_version()` has rebuilt the table), read with
+  `str()`. Snapshot 0 is absent from `list_table_snapshots("cars")` and
+  present in `list_table_snapshots()`, under the author given to
+  `attach_ducklake()`. "A one-argument change" for a SQLite or PostgreSQL
+  catalog was wrong for both: `attach_ducklake()` aborts without a
+  `catalog_connection_string` for every backend but `duckdb`.
+  *`DUCKDB_R_HOME`.* The README and Getting Started give
+  `DUCKDB_R_HOME=~/.duckdb` as an example, the value
+  `vignette("deployment")` already used. duckdb-r 2.0.1 reads the variable
+  in `fixed_storage_home()` and runs `path.expand()` on it, so the `~`
+  works from `~/.Renviron`, where R does not expand it, and extensions go
+  to `<value>/extensions`. *README Installation.* The three paragraphs
+  after the development-version line have a heading of their own,
+  "Requirements and setup". "which ships DuckDB 2.0 and DuckLake 1.1"
+  became "That is DuckDB 2.0, whose DuckLake extension implements DuckLake
+  1.1", and the next paragraph opens by saying the extension is not part
+  of the duckdb package. The catalog is defined in the sentence before the
+  word is first used. *README audit trails.* "Who changed what, when, and
+  why, in a form suitable for regulated industries" became "Every commit
+  records what changed and when, and who changed it and why when it is
+  given an author and a message", with a pointer to the clinical article
+  where the claim about regulated industries was. The recommendation had
+  left this one to Travis's judgment, so it is a commit of its own
+  (`652f144`) that can be dropped. "Complete audit trails" in the bullet's
+  label and in two earlier README sentences was not touched. *Still
+  open.* A way out for a schema whose own name contains a dot (a NEWS
+  item, and none was tested), the user name and temp path in lazy-table
+  headers, an install line for dplyneage in the README (which version to
+  name is open: the README entry above says the lineage chunk needs a
+  dplyneage newer than CRAN's 0.3.1 to render without a warning, and that
+  was not run again), and the nine vignettes above.
 - **dplyneage stitches lake tables on their lake-qualified names**
   (2026-12-23). `extract_lineage()` connects a source table to a model on
   an exact name match, and since the nested-schemas work a lake table read
