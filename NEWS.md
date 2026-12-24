@@ -10,8 +10,8 @@ The 0.9.0 notes said any breaking change would come with a deprecation
 cycle, and the changes in this section come without one. Most follow from
 DuckDB 2.0 and DuckLake 1.1. The rest refuse a call that used to leave
 something wrong behind (a table under a mistyped name, an empty catalog
-file), or guard against a later catalog format that this version cannot
-read.
+file), guard against a later catalog format that this version cannot
+read, or keep a password out of what the package returns and prints.
 
 * ducklake requires duckdb 2.0.1 (DuckDB 2.0 with DuckLake 1.1) and dbplyr
   2.6.0. The floor is 2.0.1 because DuckDB 2.0.0 could miss rows holding
