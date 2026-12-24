@@ -358,6 +358,21 @@ string:</p>
 <p>Then pass an empty or partial <code>catalog_connection_string</code>; DuckDB fills in
 the rest from the secret. See
 <a href="https://duckdb.org/docs/stable/configuration/secrets_manager" class="external-link">https://duckdb.org/docs/stable/configuration/secrets_manager</a>.</p>
+<p>A password that is written into <code>catalog_connection_string</code> is masked
+where the package shows the string. <code><a href="get_ducklake_info.html">get_ducklake_info()</a></code> reports
+<code>password=***</code>, or <code>user:***@host</code> for a <code>postgresql://</code> URI, and an
+error from the <code>ATTACH</code> is raised with the same masking. DuckLake and
+the catalog database's extension quote the whole string when a
+connection fails, so the password would otherwise print whenever the
+server could not be reached. Every value in the string is masked except
+those of settings known to hold no secret, such as <code>host</code>, <code>port</code>,
+<code>dbname</code>, <code>user</code>, and <code>sslmode</code>, so a mistyped <code>pasword=</code> is masked as
+well. The password part of a URI is masked, and the values in its query
+by the same rule. Two things stay outside the masking. When a
+string cannot be parsed, for example because a password with a space in
+it was not quoted, the complaint from the database's client library can
+quote a piece of it. And DuckDB itself keeps the string as it was given
+and lists it in <code>duckdb_databases()</code>. A secret avoids both.</p>
 <p><strong>Windows limitation:</strong> The <code>postgres</code> and <code>mysql</code> DuckDB extensions are not
 available on Windows (MinGW toolchain). Only <code>duckdb</code> and <code>sqlite</code> backends
 work there. Use Linux, macOS, or WSL for PostgreSQL/MySQL backends.

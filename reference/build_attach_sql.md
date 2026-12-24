@@ -21,7 +21,8 @@ build_attach_sql(
   create = TRUE,
   metadata_schema = NULL,
   ducklake_version = NULL,
-  quack_token = NULL
+  quack_token = NULL,
+  alias = ducklake_name
 )
 ```
 
@@ -92,6 +93,13 @@ build_attach_sql(
 - quack_token:
 
   Optional token for META_TOKEN (`"quack"` backend)
+
+- alias:
+
+  The lake's name as it is written after `AS`. A name that is a reserved
+  word (`primary`, `left`) has to be quoted there, or the statement is a
+  parser error, and DuckDB's parser error quotes the statement, the
+  connection string and the encryption key with it.
 
 ## Value
 

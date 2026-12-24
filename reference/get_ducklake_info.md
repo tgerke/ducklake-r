@@ -23,10 +23,12 @@ get_ducklake_info(ducklake_name = NULL)
 ## Value
 
 A one-row data frame with `ducklake_name`, `backend`, `catalog` (the
-catalog file or connection string), `data_path`, `format_version`,
-`extension_version`, `encrypted`, and `current_snapshot`.
-`format_version` is `"1.1"` for a lake created with duckdb 2.0 and
-`"1.0"` for one created with duckdb 1.5, or with
+catalog file, or the connection string with any password in it shown as
+`***`, see
+[`attach_ducklake()`](https://tgerke.github.io/ducklake-r/reference/attach_ducklake.md)),
+`data_path`, `format_version`, `extension_version`, `encrypted`, and
+`current_snapshot`. `format_version` is `"1.1"` for a lake created with
+duckdb 2.0 and `"1.0"` for one created with duckdb 1.5, or with
 `ducklake_version = "1.0"`, that has not been migrated; see
 [`attach_ducklake()`](https://tgerke.github.io/ducklake-r/reference/attach_ducklake.md)
 for what the difference means and how a lake moves from one to the
@@ -61,9 +63,9 @@ get_ducklake_info()
 #>   ducklake_name backend
 #> 1     info_lake  duckdb
 #>                                                    catalog
-#> 1 /tmp/Rtmp8hsnrt/info_lake_19a3a3a22e6/info_lake.ducklake
+#> 1 /tmp/RtmplYYuK7/info_lake_1ae3109ad13/info_lake.ducklake
 #>                                data_path format_version extension_version
-#> 1 /tmp/Rtmp8hsnrt/info_lake_19a3a3a22e6/            1.1        08089b16dc
+#> 1 /tmp/RtmplYYuK7/info_lake_1ae3109ad13/            1.1        08089b16dc
 #>   encrypted current_snapshot
 #> 1     FALSE                1
 
