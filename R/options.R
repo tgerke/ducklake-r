@@ -117,7 +117,7 @@ set_ducklake_option <- function(option,
     db_execute(
       sprintf(
         "CALL %s.set_option(%s, %s%s);",
-        ducklake_name,
+        quote_ident(ducklake_name, conn),
         quote_sql(option),
         render_option_value(value),
         option_scope_args(NULL, schema_name)
