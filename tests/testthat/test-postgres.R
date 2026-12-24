@@ -138,15 +138,22 @@ test_that("a password in the connection string shows in neither a refusal nor th
   # password to a password file has none, and then nothing to mask.
   pair <- regmatches(given, regexpr("password=[^ ]+", given))
 
-  # DuckLake quotes the whole string when it finds no lake to open
-  refusal <- expect_error(attach_postgres_lake(catalog, create = FALSE), "explicitly disabled")
+  # DuckLake quotes the whole string when it finds no lake to open. Caught
+  # with tryCatch(), which gives the error as the package raised it: the
+  # one expect_error() returns has a backtrace that testthat adds, and the
+  # source references in it hold the text of this directory's files, the
+  # example string in helper-postgres.R included.
+  refusal <- tryCatch(attach_postgres_lake(catalog, create = FALSE), error = function(e) e)
+  expect_s3_class(refusal, "error")
+  expect_match(conditionMessage(refusal), "explicitly disabled")
   attach_postgres_lake(catalog)
   shown <- get_ducklake_info(catalog$name)$catalog
 
   expect_equal(shown, mask_connection_string(given))
   for (p in pair) {
     expect_no_match(conditionMessage(refusal), p, fixed = TRUE)
-    # In no field of the condition, the backtrace included
+    # In no field of the condition, which has lost the backtrace duckdb's
+    # error came with
     expect_length(grepRaw(p, serialize(refusal, NULL), fixed = TRUE), 0)
     expect_no_match(shown, p, fixed = TRUE)
   }
