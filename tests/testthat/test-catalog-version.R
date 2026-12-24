@@ -84,35 +84,29 @@ test_that("a lake created at version 1.0 migrates to 1.1 once, and never back", 
   # Requesting 1.1 without migration is DuckLake's error, not a new lake
   detach_ducklake(lake$ducklake_name)
   expect_error(
-    attach_ducklake(
-      lake$ducklake_name, lake_path = lake$lake_path, ducklake_version = "1.1"
-    ),
+    reattach_temp_ducklake(lake, ducklake_version = "1.1"),
     "AUTOMATIC_MIGRATION"
   )
 
   # Without a version the lake opens in the format it has
-  attach_ducklake(lake$ducklake_name, lake_path = lake$lake_path)
+  reattach_temp_ducklake(lake)
   expect_equal(get_ducklake_info()$format_version, "1.0")
 
   # Migration runs on the attach, keeps the data and the history, and
   # writes no snapshot of its own
   detach_ducklake(lake$ducklake_name)
-  attach_ducklake(
-    lake$ducklake_name, lake_path = lake$lake_path, automatic_migration = TRUE
-  )
+  reattach_temp_ducklake(lake, automatic_migration = TRUE)
   expect_equal(get_ducklake_info()$format_version, "1.1")
   expect_equal(nrow(dplyr::collect(get_ducklake_table("cars"))), 32)
   expect_equal(nrow(list_table_snapshots()), snapshots_before)
 
   # Later attaches need nothing, and a downgrade is refused
   detach_ducklake(lake$ducklake_name)
-  attach_ducklake(lake$ducklake_name, lake_path = lake$lake_path)
+  reattach_temp_ducklake(lake)
   expect_equal(get_ducklake_info()$format_version, "1.1")
   detach_ducklake(lake$ducklake_name)
   expect_error(
-    attach_ducklake(
-      lake$ducklake_name, lake_path = lake$lake_path, ducklake_version = "1.0"
-    ),
+    reattach_temp_ducklake(lake, ducklake_version = "1.0"),
     "downgrade"
   )
 })

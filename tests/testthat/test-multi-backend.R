@@ -67,7 +67,8 @@ test_that("get_ducklake_backend returns 'duckdb' by default", {
   skip_if_not_installed("duckdb")
   skip_if_not_installed("dplyr")
 
-  lake <- create_temp_ducklake()
+  # The helper's "duckdb" passes no backend to attach_ducklake()
+  lake <- create_temp_ducklake(backend = "duckdb")
 
   expect_equal(get_ducklake_backend(), "duckdb")
 

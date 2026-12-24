@@ -98,7 +98,7 @@ test_that("views survive detach and re-attach", {
     create_view("v_persist")
 
   detach_ducklake(lake$ducklake_name)
-  attach_ducklake(lake$ducklake_name, lake_path = lake$lake_path)
+  reattach_temp_ducklake(lake)
 
   result <- get_ducklake_table("v_persist") |> dplyr::collect()
   expect_equal(nrow(result), 2)

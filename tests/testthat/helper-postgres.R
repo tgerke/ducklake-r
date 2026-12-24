@@ -3,11 +3,15 @@
 # `DUCKLAKE_TEST_POSTGRES` is a libpq connection string for a server the
 # tests may create databases on and drop them from, for example
 # "host=localhost port=5432 user=postgres password=postgres". The
-# PostgreSQL workflow sets it and nothing else does, so these tests skip on
-# CRAN and in the R-CMD-check matrix. Every catalog is a database the test
-# creates and drops again: a lake then sits in the default `public` schema
-# of a clean database, and nothing that was on the server is touched. A
-# `dbname` in the variable is ignored for that reason.
+# PostgreSQL and coverage workflows set it and nothing else does, so these
+# tests skip on CRAN and in the R-CMD-check matrix. Every catalog is a
+# database the test creates and drops again: a lake then sits in the default
+# `public` schema of a clean database, and nothing that was on the server is
+# touched. A `dbname` in the variable is ignored for that reason.
+#
+# `DUCKLAKE_TEST_BACKEND=postgres` puts the rest of the suite on that server
+# as well: every lake from create_temp_ducklake() in helper-setup.R then
+# keeps its catalog in a database of its own there.
 
 #' Skip tests that need a PostgreSQL server
 #'
@@ -65,16 +69,36 @@ postgres_query <- function(sql, database = "postgres") {
   })
 }
 
+#' A new, empty database on the test server
+#'
+#' @return The database's name
+new_postgres_database <- function() {
+  database <- sprintf(
+    "ducklake_test_%d_%d", Sys.getpid(), sample.int(.Machine$integer.max, 1)
+  )
+  postgres_execute(sprintf("CREATE DATABASE %s", database))
+  database
+}
+
+#' Drop a database of the test server
+drop_postgres_database <- function(database) {
+  # FORCE ends the sessions of a lake a failed test left attached
+  tryCatch(
+    postgres_execute(
+      sprintf("DROP DATABASE IF EXISTS %s WITH (FORCE)", database)
+    ),
+    error = function(e) NULL
+  )
+  invisible(NULL)
+}
+
 #' A new database on the test server, with a lake name and a data directory
 #'
 #' @return List with name, database, connection_string, and dir
 new_postgres_catalog <- function() {
   skip_if_no_postgres()
 
-  database <- sprintf(
-    "ducklake_test_%d_%d", Sys.getpid(), sample.int(.Machine$integer.max, 1)
-  )
-  postgres_execute(sprintf("CREATE DATABASE %s", database))
+  database <- new_postgres_database()
 
   # tempfile() doubles a slash on macOS. attach_ducklake() stores the path
   # collapsed, and a raw ATTACH from a second client has to give the same
@@ -120,13 +144,7 @@ drop_postgres_catalog <- function(catalog, lakes = catalog$name) {
   for (lake in lakes) {
     tryCatch(detach_ducklake(lake), error = function(e) NULL)
   }
-  # FORCE ends the sessions of a lake a failed test left attached
-  tryCatch(
-    postgres_execute(
-      sprintf("DROP DATABASE IF EXISTS %s WITH (FORCE)", catalog$database)
-    ),
-    error = function(e) NULL
-  )
+  drop_postgres_database(catalog$database)
   unlink(catalog$dir, recursive = TRUE)
 }
 

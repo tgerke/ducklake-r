@@ -220,7 +220,7 @@ test_that("backup_ducklake() keeps every lake attached and copies a consistent c
   skip_if_not_installed("duckdb")
   skip_if_not_installed("dplyr")
 
-  lake <- create_temp_ducklake()
+  lake <- create_temp_ducklake(backend = "duckdb")
   on.exit(cleanup_temp_ducklake(lake), add = TRUE)
   other_dir <- tempfile("other_lake_")
   dir.create(other_dir)
