@@ -243,17 +243,12 @@ read, or keep a password out of what the package returns and prints.
   lake that missed its label can still get one from
   `set_snapshot_metadata(snapshot_id = 0)`.
 
-* A lake named with a reserved word, such as `primary` or `order`, records
-  commit metadata, takes options, and checkpoints. A lake with such a name
-  attaches as of this version, but four functions still wrote the name
-  unquoted, which DuckDB cannot parse. `commit_transaction()` warned and
-  committed without the author, the commit message, and the extra info,
-  and so did `with_transaction()` and `restore_table_version()`, which
-  commit through it. `set_ducklake_option()` at lake or schema scope,
-  `set_inlining_row_limit()` for a schema or a table, and
-  `checkpoint_ducklake()` stopped with a parser error. The name is now
-  quoted in those statements when it is a DuckDB keyword. DuckDB reads the
-  quoted form as the same name, and any other lake name is written as
+* A lake can be named with a reserved word, such as `primary` or `order`.
+  `attach_ducklake()` wrote the name into the `ATTACH` unquoted, which
+  DuckDB cannot parse, so such a lake never attached. The name is now
+  quoted there and in the statements that record commit metadata, set
+  options, and checkpoint, whenever it is a DuckDB keyword. DuckDB reads
+  the quoted form as the same name, and any other lake name is written as
   before.
 
 * `plot_snapshots()` colors compaction snapshots as maintenance. DuckLake
