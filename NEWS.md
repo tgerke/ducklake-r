@@ -89,6 +89,14 @@ read.
   a SQLite catalog, which has that one schema. DuckLake refuses it too,
   but only after creating an empty catalog file.
 
+* `attach_ducklake()` labels the creation snapshot of a new lake on a
+  SQLite catalog when a PostgreSQL database is attached to the same
+  session. The label was lost there, with the warning "Could not label the
+  lake's creation snapshot: ... database is locked", because the write ran
+  with the new lake as the database in use. It now runs before `USE`. A
+  lake that missed its label can still get one from
+  `set_snapshot_metadata(snapshot_id = 0)`.
+
 * A time-travel timestamp in the future is refused before the query runs.
   DuckLake 1.1 rejects it, and through dbplyr the refusal surfaced as
   "Can't query fields" when the lazy table was first used.

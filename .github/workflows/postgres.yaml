@@ -1,0 +1,146 @@
+# Tests the package on a lake whose catalog is a PostgreSQL database, in two
+# steps. The tests in tests/testthat/test-postgres.R need a server and skip
+# unless DUCKLAKE_TEST_POSTGRES is set, which this workflow and the coverage
+# workflow do. The second step runs every test file with
+# DUCKLAKE_TEST_BACKEND=postgres, which puts the lakes of the test helper
+# create_temp_ducklake() on the server as well. It is a workflow of its own
+# so that a failure here is about PostgreSQL and leaves the R-CMD-check
+# matrix to report on everything else.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+name: postgres-catalog
+
+permissions: read-all
+
+jobs:
+  postgres-catalog:
+    runs-on: ubuntu-latest
+
+    name: PostgreSQL ${{ matrix.postgres }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest major version PostgreSQL still supports, and the newest
+        postgres: ['15', '19']
+
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      # A non-interactive duckdb session keeps extensions in a per-process
+      # tempdir unless given a home; without this, the extensions installed
+      # below are invisible to the test process.
+      DUCKDB_R_HOME: ~/.duckdb-ci
+      NOT_CRAN: true
+      # The service container above, which lives for this job only. The
+      # tests create a database per lake on it and drop it again.
+      DUCKLAKE_TEST_POSTGRES: host=localhost port=5432 user=postgres password=postgres
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Drop the Chrome apt source the runner image ships
+        # Its index fails hash checks now and then, and setup-r's apt-get
+        # update then fails before R is installed. CI never uses Chrome.
+        run: (grep -ls "dl.google.com" /etc/apt/sources.list.d/* || true) | xargs -r sudo rm -f
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          needs: check
+
+      - name: Install the DuckDB extensions and reach the server
+        run: |
+          con <- DBI::dbConnect(duckdb::duckdb())
+          for (ext in c("ducklake", "postgres")) {
+            DBI::dbExecute(con, sprintf("INSTALL %s;", ext))
+            DBI::dbExecute(con, sprintf("LOAD %s;", ext))
+          }
+          print(DBI::dbGetQuery(con, "SELECT extension_name, extension_version, install_path FROM duckdb_extensions() WHERE loaded AND extension_name IN ('ducklake', 'postgres_scanner')"))
+          print(DBI::dbGetQuery(con, "SELECT name, value FROM duckdb_settings() WHERE name = 'pg_enable_remote_pushdown'"))
+          DBI::dbExecute(con, sprintf("ATTACH '%s dbname=postgres' AS server (TYPE postgres);", Sys.getenv("DUCKLAKE_TEST_POSTGRES")))
+          print(DBI::dbGetQuery(con, "SELECT * FROM postgres_query('server', 'select version(), current_setting(''TimeZone'') as time_zone')"))
+          # The server stamps the snapshots, and time travel to a snapshot
+          # just committed fails for as long as its clock is ahead of this one
+          server <- DBI::dbGetQuery(con, "SELECT * FROM postgres_query('server', 'select extract(epoch from clock_timestamp())::float8 as epoch')")$epoch
+          cat(sprintf("server clock minus runner clock: %+.3f s\n", server - as.numeric(Sys.time())))
+          DBI::dbDisconnect(con, shutdown = TRUE)
+        shell: Rscript {0}
+
+      - name: Run the PostgreSQL tests
+        id: catalog-tests
+        run: |
+          results <- as.data.frame(testthat::test_local(
+            filter = "postgres",
+            reporter = "summary",
+            stop_on_failure = TRUE,
+            stop_on_warning = TRUE
+          ))
+          cat(sprintf("%d tests, %d expectations\n", nrow(results), sum(results$nb)))
+          # A skip means a test never reached the server, and a green job
+          # would then have checked nothing.
+          skipped <- results$test[results$skipped]
+          if (nrow(results) == 0 || length(skipped) > 0) {
+            stop(
+              "PostgreSQL tests were skipped or did not run: ",
+              paste(skipped, collapse = "; ")
+            )
+          }
+        shell: Rscript {0}
+
+      - name: Run the whole suite with its helper lakes on PostgreSQL
+        # After a failure of the step above too, so that one run reports on
+        # both, but not when the setup before it failed
+        if: ${{ !cancelled() && steps.catalog-tests.outcome != 'skipped' }}
+        env:
+          DUCKLAKE_TEST_BACKEND: postgres
+        run: |
+          # If the helper stopped reading the variable, every test would
+          # still pass, on DuckDB files
+          pkgload::load_all(quiet = TRUE)
+          lake <- create_temp_ducklake()
+          backend <- get_ducklake_backend(lake$ducklake_name)
+          cleanup_temp_ducklake(lake)
+          if (!identical(backend, "postgres")) {
+            stop("The helper lakes are on a ", backend, " catalog, not on the server")
+          }
+
+          results <- as.data.frame(testthat::test_local(
+            reporter = "summary",
+            stop_on_failure = TRUE,
+            stop_on_warning = TRUE
+          ))
+          cat(sprintf(
+            "%d tests, %d expectations, %.0f s\n",
+            nrow(results), sum(results$nb), sum(results$real)
+          ))
+          # Nothing in the suite skips on this runner for a reason of its
+          # own, so a skip is a test that did not reach what it tests
+          skipped <- results$test[results$skipped]
+          if (nrow(results) == 0 || length(skipped) > 0) {
+            stop(
+              "Tests were skipped or did not run: ",
+              paste(skipped, collapse = "; ")
+            )
+          }
+        shell: Rscript {0}

@@ -13,12 +13,33 @@ permissions: read-all
 jobs:
   test-coverage:
     runs-on: ubuntu-latest
+
+    # For tests/testthat/test-postgres.R. Without a server those tests skip,
+    # and the branches the package takes for a PostgreSQL catalog count as
+    # uncovered.
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       # duckdb >= 1.5.2 keeps extensions in a per-process tempdir unless given
       # a persistent home; without this, the pre-installed extension is invisible
       # to the check's subprocesses and examples/vignettes silently skip.
       DUCKDB_R_HOME: ~/.duckdb-ci
+      # The service container above. DUCKLAKE_TEST_BACKEND stays unset here,
+      # so the helper lakes keep their DuckDB files and the branches for a
+      # catalog file stay covered too.
+      DUCKLAKE_TEST_POSTGRES: host=localhost port=5432 user=postgres password=postgres
 
     steps:
       - uses: actions/checkout@v5
@@ -38,11 +59,15 @@ jobs:
           extra-packages: any::covr, any::xml2
           needs: coverage
 
-      - name: Install the ducklake DuckDB extension
+      - name: Install the DuckDB extensions and reach the PostgreSQL server
         run: |
           con <- DBI::dbConnect(duckdb::duckdb())
           DBI::dbExecute(con, "INSTALL ducklake;")
           DBI::dbExecute(con, "LOAD ducklake;")
+          DBI::dbExecute(con, "INSTALL postgres;")
+          DBI::dbExecute(con, "LOAD postgres;")
+          DBI::dbExecute(con, sprintf("ATTACH '%s dbname=postgres' AS server (TYPE postgres);", Sys.getenv("DUCKLAKE_TEST_POSTGRES")))
+          print(DBI::dbGetQuery(con, "SELECT * FROM postgres_query('server', 'select version()')"))
           print(DBI::dbGetQuery(con, "SELECT extension_name, installed, loaded, install_path FROM duckdb_extensions() WHERE extension_name = 'ducklake'"))
           cat("extension_directory:", DBI::dbGetQuery(con, "SELECT current_setting('extension_directory') AS d")$d, "\n")
           cat("HOME:", Sys.getenv("HOME"), "\n")
