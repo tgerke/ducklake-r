@@ -1040,9 +1040,10 @@
   removes that directory when the session ends. `attach_ducklake()`
   creates a lake directory that is missing (`dir.exists()` was `FALSE`
   before the call and `TRUE` after). The hidden chunk still sets knitr's
-  working directory. The other nine vignettes keep `vignette_temp_dir` in
+  working directory. The other nine vignettes kept `vignette_temp_dir` in
   their code, fifteen uses outside the setup chunks with `file.path()` and
-  `glob()` calls among them; that sweep was left as a follow-up. The
+  `glob()` calls among them; that sweep was left as a follow-up and done
+  the next day (the entry after this one). The
   history paragraph is split into short sentences and says what `changes`
   holds: `list_table_snapshots()$changes` is a list of data frames with a
   `key` and a `value` column, a created table's value is its qualified
@@ -1074,10 +1075,64 @@
   label and in two earlier README sentences was not touched. *Still
   open.* A way out for a schema whose own name contains a dot (a NEWS
   item, and none was tested), the user name and temp path in lazy-table
-  headers, an install line for dplyneage in the README (which version to
-  name is open: the README entry above says the lineage chunk needs a
+  headers, and an install line for dplyneage in the README (which version
+  to name is open: the README entry above says the lineage chunk needs a
   dplyneage newer than CRAN's 0.3.1 to render without a warning, and that
-  was not run again), and the nine vignettes above.
+  was not run again). The nine vignettes above were on this list until the
+  entry after this one.
+- **Every vignette's shown code sets the directory it uses** (2026-12-24,
+  after Travis's "Fix the nine"). Nine vignettes attached their lake at
+  `vignette_temp_dir`, a name only the hidden setup chunk set, so the
+  printed code could not be run. The first shown chunk of each now has
+  `lake_dir <- file.path(tempdir(), "<lake name>")`, and the later uses
+  follow it (`25c1e9d`). In loading-data the CSV file and the legacy
+  database go straight under `tempdir()`, and storage-and-backups, which
+  already showed a `lake_dir`, starts it from `tempdir()`. The hidden
+  chunks are unchanged and still set knitr's working directory. The
+  directory names have to differ between vignettes, because `R CMD build`
+  knits them all in one R process with one `tempdir()` (every page of the
+  earlier tarball that prints a path shows the same `Rtmp` name). They are
+  the lake names, which already differed. The count of nine came from a
+  search for that one name. A scan of every Rmd for names assigned only
+  in chunks with `include = FALSE` or `echo = FALSE` and used in shown
+  ones found one more: the clinical article attached at `article_dir`.
+  Its attach chunk now sets that name as well, to the value the hidden
+  chunk uses, so the hidden chunk still empties and creates the directory
+  before a build. That is a commit of its own (`480a1d8`), because Travis
+  was asked about nine. The scan finds no such name in any Rmd now, the
+  README included. *Confirmed on duckdb 2.0.1.* Each of the nine was
+  rendered to markdown before and after, one R process each. The outputs
+  differ in the edited lines, in the paths storage-and-backups prints,
+  and in one number: `get_table_info()` in visualizing-your-lake gives
+  the delete file as 1,272 bytes where it gave 1,358, in nine renders of
+  each version. A delete file is a Parquet file of `file_path` and `pos`,
+  and `file_path` holds the data file's full path (probe: a lake path 41
+  characters longer made the delete file 218 bytes larger and left the
+  data file's size alone), and the lake path here is 17 characters
+  shorter. No sentence in the vignette quotes the number. Three other
+  differences vary from run to run in both versions and are not from the
+  edit: the order of the change-feed rows in modifying-tables, the order
+  of a grouped result in transactions, and the size of the telemetry data
+  file in visualizing-your-lake (65,640, 65,650, or 65,654 bytes over
+  nine renders of each). The built pages of the new tarball differ from
+  the earlier one's only in lines of those kinds. Then the shown,
+  evaluated chunks alone, with every hidden chunk left out, ran to the
+  end in a fresh R process and an empty working directory, for Getting
+  Started and each of the nine; deployment and quack-remote-access
+  evaluate nothing. The article was not rendered here, because admiral
+  and pharmaversesdtm are not installed. Its first shown lines were run
+  by hand (the attach creates the directory, and the transfer folder is
+  then created inside it), its two definitions are the same line, and
+  the pkgdown job builds it on the pull request. Both `--as-cran` checks
+  on the tarball built from `25c1e9d` gave 0 errors, 0 warnings, and the
+  HTML Tidy note: 1,687 expectations passed and 19 tests skipped with the
+  extension, 361 passed and 331 skipped without. The spell check,
+  `urlchecker::url_check()`, and `pkgdown::check_pkgdown()` were clean.
+  `devtools::test()` was not run again, since nothing under `R/` or
+  `tests/` changed, and there was no second cold read. Seen on the way
+  and left alone: data-inlining has a hidden chunk that sets the inlining
+  limit back to 10 after the shown `set_inlining_row_limit(0)`. No shown
+  chunk after it writes rows, so a reader's results match the page.
 - **dplyneage stitches lake tables on their lake-qualified names**
   (2026-12-23). `extract_lineage()` connects a source table to a model on
   an exact name match, and since the nested-schemas work a lake table read
