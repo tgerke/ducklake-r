@@ -57,8 +57,10 @@ test_that("a password in a keyword string is masked", {
     # The mysql extension reads a quoted key
     "host=h user=u \"password\"=sekrit db=d" = "host=h user=u \"password\"=*** db=d",
     "host=h ssl-password=sekrit dbname=d" = "host=h ssl-password=*** dbname=d",
-    # A missing space before the key leaves it inside another value
-    "host=hpassword=sekrit" = "host=hpassword=***",
+    # A missing space before the key leaves it inside another value, and a
+    # bare value with an = in it is not shown
+    "host=hpassword=sekrit" = "host=***",
+    "host=hpasword=sekrit dbname=d" = "host=*** dbname=d",
     # The rule goes by the key's name, so libpq's password file is masked too
     "host=h passfile=/home/me/.pgpass dbname=d" = "host=h passfile=*** dbname=d"
   )
@@ -78,14 +80,28 @@ test_that("the value of a setting that is not a known one is masked", {
     "host=h user=u password:sekrit dbname=d" = "host=h user=u *** dbname=d",
     "host=h user=u sekrit dbname=d" = "host=h user=u *** dbname=d",
     # An earlier value that ends in a key-shaped word does not hide the pair
-    # after it. The search of free text that runs last then takes the
-    # masked pair for the value of "token=".
+    # after it
     "host=h application_name=token= password='abc dbname=x def'" =
-      "host=h application_name=token= ***",
-    # A quote that is never closed on a known setting does not make the
-    # rest of the string its value
+      "host=h application_name=*** password=***",
+    # libpq reads the next word as the value of a setting left empty
+    "host=h dbname= pasword=sekrit" = "host=h dbname= pasword=***",
+    # A value runs on to the next key the package has a name for, so a word
+    # with an = in it does not end a password that was not quoted
+    "host=h password=my pass=word dbname=d" = "host=h password=*** dbname=d",
+    "host=h password=sek rit=x" = "host=h password=***",
+    "host=h password=sekrit sslpassword=sekrit dbname=d" =
+      "host=h password=*** sslpassword=*** dbname=d",
+    # libpq reads a key right after a closing quote as the next pair, and
+    # the word after that key as its value, whatever it looks like
+    "host=h password=''sslpassword= user=" = "host=h password=*** ***",
+    "host=h dbname=''password = user=" = "host=h dbname=''password = ***",
+    "host=h dbname='lakes'password=sekrit" = "host=h dbname='lakes'password=***",
+    "host=h user=\"\"password=\" \" db=d" = "host=h user=\"\"password=*** db=d",
+    "postgresql://u@h/d?sslmode=disable;password=sekrit" = "postgresql://u@h/d?sslmode=***",
+    # A quote that is never closed on a known setting: its value is not
+    # shown, and neither is the rest of the string
     "host=h application_name='my app password=sekrit" =
-      "host=h application_name='my *** password=***"
+      "host=h application_name=***"
   )
   for (given in names(cases)) {
     expect_equal(mask_connection_string(given), cases[[given]])
@@ -101,6 +117,9 @@ test_that("the settings libpq and the mysql extension know are shown", {
       "target_session_attrs=read-write options='-c search_path=lake' keepalives = 1"
     ),
     "host=db.example.org user=analyst db=lakes port=3306 ssl_mode=required ssl_ca=/etc/ssl/ca.pem",
+    # The one setting whose bare value holds an = as a matter of course
+    "host=db.example.org dbname=lakes options=-csearch_path=lake user=analyst",
+    "host=db.example.org dbname=lakes options=-c\\ search_path=lake user=analyst",
     "postgresql://analyst@db.example.org:5432/lakes?sslmode=require&connect_timeout=10&application_name=trial",
     "quack:catalog.example.org:9494",
     "postgres:host=db.example.org dbname=lakes"
@@ -249,6 +268,12 @@ test_that("a string with no password comes back as it was", {
     "postgresql://[::1]:5432/lakes",
     "postgresql://db.example.org/lakes?application_name=me@work",
     "postgresql:///lakes?host=/var/run/postgresql",
+    # libpq takes ssl=true in a query and nowhere else
+    "postgresql://analyst@db.example.org/lakes?ssl=true&sslmode=require",
+    # A raw & in the user name does not start the query
+    "postgresql://a&b@db.example.org/lakes?sslmode=require",
+    # A key after a slash is a piece of a path
+    "s3://bucket/env=prod/study=a1/lake.ducklake",
     "quack:catalog.example.org:9494",
     "s3://my-trial-lake/trial_lake.ducklake",
     ""
@@ -321,9 +346,15 @@ test_that("a long run of word characters does not slow the search down", {
   long <- c(
     paste0(strrep("pass", 2000), " x=1"),
     paste0(strrep("a", 8000), " x=1"),
-    paste0(strrep("token", 1600), "!=")
+    paste0(strrep("token", 1600), "!="),
+    # and without "?" shut out of a query key, so did these
+    paste0(strrep("?", 8000), "&x=1"),
+    paste0(strrep("?pass", 1600), "&=")
   )
-  elapsed <- system.time(mask_connection_string(long))[["elapsed"]]
+  elapsed <- system.time({
+    mask_connection_string(long)
+    mask_passwords_in_text(long)
+  })[["elapsed"]]
   expect_lt(elapsed, 1)
 })
 
@@ -420,6 +451,8 @@ test_that("in free text a value ends at the next space", {
     "at postgresql://u:Tr0ub4dor&secret=3@h/d and on" = "at postgresql://u:***@h/d and on",
     "at postgresql://u:sek@rit@h/d and on" = "at postgresql://u:***@h/d and on",
     "option ssl-password=sekrit was not accepted" = "option ssl-password=*** was not accepted",
+    "near oauth_client_secret=sekrit and on" = "near oauth_client_secret=*** and on",
+    "near motherduck_token=sekrit and on" = "near motherduck_token=*** and on",
     # The stems that only free text goes by
     "near scram_client_key=c2Vrcml0 and on" = "near scram_client_key=*** and on",
     "to https://a.example.org/c/l?sv=2022&sig=sekrit and on" =
@@ -692,6 +725,13 @@ test_that("text at any depth of the error is masked", {
   )
   expect_equal(masked[[3]], "host=h user=u password=***")
   expect_length(grepRaw("sekrit", serialize(masked, NULL), fixed = TRUE, all = TRUE), 0)
+
+  # A call cannot be masked in place: one that holds the statement goes,
+  # and one that holds names only, as duckdb's does, stays
+  cnd$call <- quote(dbExecute(conn, "ATTACH 'ducklake:postgres:host=h user=u password=sekrit' AS lk"))
+  expect_null(mask_attach_error(cnd, dsn)$call)
+  cnd$call <- quote(duckdb_result(connection = conn, stmt_lst = stmt_lst, arrow = arrow))
+  expect_equal(mask_attach_error(cnd, dsn)$call, cnd$call)
 })
 
 test_that("a parent error is masked with the error that carries it", {

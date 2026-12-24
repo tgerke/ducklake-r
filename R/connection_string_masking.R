@@ -1,35 +1,19 @@
-# Pieces of the patterns that find a password in a connection string. In
-# free text a key holds a secret when its name contains one of these stems;
-# `scram` is for the `scram_client_key` and `scram_server_key` of libpq 18.
-# In the query of a URL, `sig` adds the signature of a signed link to an
-# object store. A whole connection string goes by the known settings
-# further down instead. A value may be quoted, in single quotes (libpq) or in double quotes (DuckDB's
+# Pieces of the patterns that find a password in a connection string. A
+# value may be quoted, in single quotes (libpq) or in double quotes (DuckDB's
 # mysql extension), with backslash escapes, and a quote that is never closed
 # runs to the end. A bare value has no space in it that a backslash does not
-# escape. In a whole connection string a value runs on to the next `key =`,
-# so the words after a password that was not quoted are part of it. A key
-# may hold hyphens, which no keyword of libpq does, so that the search does
-# not start again in the middle of one (after `X-Amz-Security-`, say).
-secret_stem <- "(?:pass|pwd|secret|token|scram)"
-secret_key <- sprintf("[A-Za-z0-9_-]*%s[A-Za-z0-9_-]*", secret_stem)
-query_stem <- "(?:pass|pwd|secret|token|scram|sig|%[0-9a-f]{2})"
+# escape.
+closed_quote <- "'(?:[^'\\\\]|\\\\.)*'|\"(?:[^\"\\\\]|\\\\.)*\""
 quoted_value <- "'(?:[^'\\\\]|\\\\.)*(?:'|\\\\?$)|\"(?:[^\"\\\\]|\\\\.)*(?:\"|\\\\?$)"
 bare_char <- "(?:\\\\.|[^\\s\\\\])"
-# One parameter of a query, whatever its key: the search for keyword syntax
-# steps over these, which the query's own rule has dealt with
-query_pair <- "[?&]\\s*[^=&\\s]*\\s*=\\s*[^&\\s]*"
-whole_value <- sprintf(
-  "(?:%s)?%s*(?:\\s+(?![A-Za-z0-9_-]+\\s*=)%s+)*(?:\\s*\\\\$)?",
-  quoted_value, bare_char, bare_char
-)
 
 # The settings of libpq and of DuckDB's mysql extension that hold no secret.
 # In a whole connection string the value of every other key is masked, so
 # that a mistyped `pasword=` is, and a setting a later libpq adds. The
 # libpq names are the ones its build in the postgres extension accepts
-# (probed 2026-12-23), without `password`, `sslpassword`,
-# `oauth_client_secret`, `scram_client_key`, `scram_server_key`, and
-# `passfile`. The mysql names are from `src/mysql_utils.cpp`.
+# (probed 2026-12-23), without the six in `secret_settings`. The mysql
+# names are from `src/mysql_utils.cpp`. `passfile` is a path, and is masked
+# as the first version of the rule, which went by key name, masked it.
 known_settings <- c(
   "host", "hostaddr", "port", "dbname", "user", "require_auth",
   "channel_binding", "connect_timeout", "client_encoding", "options",
@@ -46,14 +30,50 @@ known_settings <- c(
   "ssl_mode", "ssl_ca", "ssl_capath", "ssl_cert", "ssl_cipher", "ssl_crl",
   "ssl_crlpath", "ssl_key"
 )
-known_key <- sprintf("(?:%s)", paste(known_settings, collapse = "|"))
-# A known setting with its value, which ends at its closing quote or at the
-# next space: a quote that is never closed does not make the rest of the
-# string part of it
-known_pair <- sprintf(
-  "(?<![A-Za-z0-9_-])%s\\s*=\\s*(?:'(?:[^'\\\\]|\\\\.)*'|\"(?:[^\"\\\\]|\\\\.)*\"|%s*)",
-  known_key, bare_char
+secret_settings <- c(
+  "password", "passwd", "sslpassword", "oauth_client_secret",
+  "scram_client_key", "scram_server_key", "passfile"
 )
+known_key <- sprintf("(?:%s)", paste(known_settings, collapse = "|"))
+any_key <- sprintf("(?:%s)", paste(c(known_settings, secret_settings), collapse = "|"))
+# libpq ends a quoted value at its closing quote and reads a key right
+# after it as the next pair (`dbname=''password=x`), so a value is a closed
+# quote when a space, the end, or a key follows the quote.
+next_key <- "(?=[\"']?[A-Za-z0-9_-]+[\"']?\\s*=)"
+quote_then <- sprintf("(?:%s)(?:(?![^\\s])|%s)", closed_quote, next_key)
+# A known setting with its value: a closed quote, or a bare word with no
+# `=` in it and a space or the end after it. A quote that is never closed
+# does not make the rest of the string its value, and a bare value that
+# holds an `=` may be another pair (`dbname= pasword=x`, `host=hpasword=x`).
+# Neither is stepped over. `options` is the one setting whose bare value
+# holds an `=` as a matter of course (`options=-csearch_path=lake`).
+known_pair <- sprintf(
+  "(?<![A-Za-z0-9_-])(?:options\\s*=\\s*(?:%s|(?![\"'])%s*(?![^\\s]))|%s\\s*=\\s*(?:%s|(?![\"'])(?:\\\\.|[^\\s\\\\=])*(?![^\\s])))",
+  quote_then, bare_char, known_key, quote_then
+)
+# The value of any other key. It is a closed quote when a key follows the
+# quote directly. Otherwise it runs on to the next key the package has a
+# name for: the words after a password that was not quoted are part of it,
+# and so is a word with an `=` in it (`password=my pass=word`).
+whole_value <- sprintf(
+  "(?:(?:%s)%s|(?:%s)?%s*(?:\\s+(?!%s\\s*=)%s+)*(?:\\s*\\\\$)?)",
+  closed_quote, next_key, quoted_value, bare_char, any_key, bare_char
+)
+# One parameter of a query, whatever its key: the search for keyword syntax
+# steps over these, which the query's own rule has dealt with. A key holds
+# no `?` here, as in that rule.
+query_pair <- "[?&]\\s*[^=&?\\s]*\\s*=\\s*[^&\\s]*"
+
+# In free text a key holds a secret when its name contains one of these
+# stems; `scram` is for the `scram_client_key` and `scram_server_key` of
+# libpq 18. In the query of a URL, `sig` adds the signature of a signed
+# link to an object store, and a percent escape in a key any key that was
+# written to be decoded. A key may hold hyphens, which no keyword of libpq
+# does, so that the search does not start again in the middle of one (after
+# `X-Amz-Security-`, say).
+secret_stem <- "(?:pass|pwd|secret|token|scram)"
+secret_key <- sprintf("[A-Za-z0-9_-]*%s[A-Za-z0-9_-]*", secret_stem)
+query_stem <- "(?:pass|pwd|secret|token|scram|sig|%[0-9a-f]{2})"
 
 #' Make text safe for the regex functions
 #'
@@ -122,18 +142,24 @@ mask_uri <- function(x) {
   # In the query a key is whatever stands between [?&] and =. libpq drops
   # the spaces around it and decodes percent escapes in it, and object
   # stores write hyphens (X-Amz-Security-Token). A value runs to the next
-  # &, and is masked unless its key is a known setting.
+  # &, and is masked unless its key is a known setting and it holds no =
+  # itself ("?sslmode=require;password=x"). libpq takes "ssl=true" in a
+  # query and nowhere else.
   x <- gsub(
-    sprintf("(?is)[?&]\\s*%s\\s*=[^&]*(*SKIP)(*FAIL)|([?&][^=&]*=)[^&]*", known_key),
+    sprintf(
+      "(?is)[?&]\\s*(?:%s|ssl)\\s*=[^&=]*(?![^&])(*SKIP)(*FAIL)|([?&][^=&?]*=)[^&]*",
+      known_key
+    ),
     "\\1***", x, perl = TRUE
   )
   # A password with a slash or an @ in it, which libpq does not read as
   # one: everything from the first colon to the last @
   x <- sub("(?s)^(.*?://[^/:]*):.*@", "\\1:***@", x, perl = TRUE)
-  # Keyword syntax mixed into a URI
+  # Keyword syntax mixed into a URI. A key right after a slash is a piece
+  # of a path (s3://bucket/env=prod/lake.ducklake).
   gsub(
     sprintf(
-      "(?is)(?:%s|%s)(*SKIP)(*FAIL)|(?<![A-Za-z0-9_-])([\"']?[A-Za-z0-9_-]+[\"']?\\s*=\\s*)%s",
+      "(?is)(?:%s|%s)(*SKIP)(*FAIL)|(?<![A-Za-z0-9_/-])([\"']?[A-Za-z0-9_-]+[\"']?\\s*=\\s*)%s",
       query_pair, known_pair, whole_value
     ),
     "\\1***", x, perl = TRUE
@@ -176,7 +202,9 @@ mask_passwords_in_text <- function(x) {
     # In the order mask_uri() works in, and for the same reasons
     x <- gsub("(://[^/:@\\s]*):[^/@\\s]*@", "\\1:***@", x, perl = TRUE)
     x <- gsub(
-      sprintf("(?i)([?&]\\s*[^=&\\s]*%s[^=&\\s]*\\s*=\\s*)[^&\\s]*", query_stem),
+      # A key holds no "?", or every "?" of a long run would start a search
+      # that reads to the end of the run
+      sprintf("(?i)([?&]\\s*[^=&?\\s]*%s[^=&?\\s]*\\s*=\\s*)[^&\\s]*", query_stem),
       "\\1***", x, perl = TRUE
     )
     x <- gsub("(://[^/:@\\s]*):[^/\\s]*@", "\\1:***@", x, perl = TRUE)
@@ -234,6 +262,12 @@ mask_attach_error <- function(e, connection_string) {
   mask <- function(x) {
     if (inherits(x, "condition")) {
       x$trace <- NULL
+      # duckdb's call holds names only. One that held the statement as text
+      # cannot be masked in place, so it goes.
+      shown <- paste(deparse(x$call), collapse = " ")
+      if (!identical(mask_in_text(shown, connection_string), shown)) {
+        x$call <- NULL
+      }
     }
     if (is.character(x)) {
       x[] <- mask_in_text(x, connection_string)
