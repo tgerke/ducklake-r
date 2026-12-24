@@ -150,7 +150,7 @@ commit_transaction <- function(
         extra_sql <- quote_sql(commit_extra_info)
         call_sql <- sprintf(
           "CALL %s.set_commit_message(%s, %s, extra_info => %s)",
-          current_db,
+          quote_ident(current_db, conn),
           author_sql,
           message_sql,
           extra_sql
@@ -158,7 +158,7 @@ commit_transaction <- function(
       } else {
         call_sql <- sprintf(
           "CALL %s.set_commit_message(%s, %s)",
-          current_db,
+          quote_ident(current_db, conn),
           author_sql,
           message_sql
         )

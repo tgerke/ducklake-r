@@ -92,6 +92,19 @@ read, or keep a password out of what the package returns and prints.
   `duckdb_databases()`, so a DuckDB secret remains the way to keep a
   password out of a session.
 
+* A lake named with a reserved word, such as `primary` or `order`, records
+  commit metadata, takes options, and checkpoints. A lake with such a name
+  attaches as of this version, but four functions still wrote the name
+  unquoted, which DuckDB cannot parse. `commit_transaction()` warned and
+  committed without the author, the commit message, and the extra info,
+  and so did `with_transaction()` and `restore_table_version()`, which
+  commit through it. `set_ducklake_option()` at lake or schema scope,
+  `set_inlining_row_limit()` for a schema or a table, and
+  `checkpoint_ducklake()` stopped with a parser error. The name is now
+  quoted in those statements when it is a DuckDB keyword. DuckDB reads the
+  quoted form as the same name, and any other lake name is written as
+  before.
+
 * `attach_ducklake()` stops before the `ATTACH` when the catalog is a local
   DuckDB or SQLite file that does not exist and the call cannot create a
   lake: with `create = FALSE`, with `read_only = TRUE`, or pinned with
