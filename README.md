@@ -473,9 +473,12 @@ detailed vignettes:
   `merge_into()` for conditional merges and staging-table syncs;
   `replace_table()` pipelines for bulk rewrites. All of them are
   versioned
-- **Complete audit trails**: Who changed what, when, and why, in a form
-  suitable for regulated industries. `options(ducklake.author = ...)`
-  names the author once for a whole session
+- **Complete audit trails**: Every commit records what changed and when,
+  and who changed it and why when it is given an author and a message.
+  `options(ducklake.author = ...)` names the author once for a whole
+  session, and the [Clinical Trial Data
+  Lake](https://tgerke.github.io/ducklake-r/articles/clinical-trial-datalake.html)
+  article follows such a trail through a regulated workflow
 - **Plain DBI underneath**: Lake tables are ordinary dbplyr lazy tables
   on a duckdb connection, so DBI, dbplyr, and the rest of the tidyverse
   work on them directly. `get_ducklake_connection()` hands you the
