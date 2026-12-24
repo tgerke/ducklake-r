@@ -932,14 +932,25 @@
   the string starts with it (`quack:` and an address, a `postgres:`
   prefix). A value may be bare, in single quotes (libpq), or in double
   quotes (the mysql extension); a quote that is never closed masks to
-  the end, and a value runs to the next `key =`, so the words after an
-  unquoted password count as part of it. A string is a URI when `://`
-  comes before any `=`. There the user information is masked first, as
-  libpq reads it (to the first `@` before any slash); then the query, by
-  the same known settings, where a key is whatever stands between `[?&]`
-  and `=`, since libpq drops spaces around it and decodes percent escapes
-  in it; then everything from the first colon to the last `@`, for a
-  password with a slash or an `@` in it. `mask_passwords_in_text()` is
+  the end, and a value runs on to the next key the package has a name
+  for, known or secret, so the words after an unquoted password count as
+  part of it, a word with an `=` in it too (`password=my pass=word`). A
+  known setting is stepped over with its value only when that value is a
+  closed quote or a bare word with no `=` in it, since a bare value with
+  an `=` may be another pair (`dbname= pasword=x`, which libpq reads as a
+  database name); `options` is let off, because `options=-csearch_path=x`
+  is ordinary. A string is a URI when `://` comes before any `=`. There
+  the user information is masked first, as libpq reads it (to the first
+  `@` before any slash); then the query, by the same known settings plus
+  `ssl` (libpq takes `ssl=true` in a query and nowhere else), where a key
+  is whatever stands between `[?&]` and `=`, since libpq drops spaces
+  around it and decodes percent escapes in it, and where a known
+  parameter keeps its value only if that holds no `=`
+  (`?sslmode=require;password=x`); then everything from the first colon
+  to the last `@`, for a password with a slash or an `@` in it. A key
+  right after a slash is a piece of a path, so
+  `s3://bucket/env=prod/lake.ducklake` is shown as it is.
+  `mask_passwords_in_text()` is
   the search for free text, the parts of a message outside an exact copy
   of the string. There a value stops at the next space, and a key counts
   when its name contains `pass`, `pwd`, `secret`, `token`, or `scram`
@@ -960,7 +971,9 @@
   in the condition, at any depth, each exact copy of the string is
   replaced by its masked form and the text in between is masked by
   pattern (`mask_in_text()`), a parent error included, and the backtrace
-  is dropped. The attach of a local catalog file is not wrapped, so its
+  is dropped. So is a `call` that holds text the masking would change;
+  the one duckdb gives holds names only and stays. The attach of a local
+  catalog file is not wrapped, so its
   errors are DuckDB's own, backtrace included. The package's own
   messages were read for the string as well. The refusal of a writable
   catalog on object storage ("The catalog would live at ...") masks a
@@ -1059,6 +1072,25 @@
   excerpt, and a search that took seconds on a few thousand word
   characters with an `=` after them (a lookbehind in front of the key
   fixed that). Each has a test.
+  A second pass of the same fuzz, on the rule by known settings, found
+  no URI that kept its password and 17 keyword strings of about 24,000,
+  all with a key glued right after the closing quote of the value before
+  it, which libpq reads as the next pair. It found the rule too wide
+  where an ordinary string lost a value it should show (`?ssl=true`, and
+  a path such as `s3://bucket/env=prod/lake.ducklake`), and one more
+  slow search, a query key that could hold a `?`. Those are fixed as
+  described above. On the code as it stands, 30,000 fuzzed strings of
+  each kind leave 2 libpq keyword strings of the 17,148 with a secret, 0
+  URIs of 18,458, and 1 mysql string of 6,812, and in each the secret is
+  a lone quote or space character or the text `password=`. Of 68
+  ordinary strings 65 come back with only the secret masked; the other
+  three are a signed link's parameters, a `?versionId=`, and a `#v=2`
+  fragment. The slowest of 74 adversarial shapes takes 0.04 s at 16,000
+  characters. A first attempt at the glued key passed every test and
+  made that family worse (34 strings, from 13), which only the fuzz
+  showed. The fuzz scripts are not in the repository; that session's
+  hand-over note says where they are, and they are worth a run after any
+  change to these patterns.
   Read and not run, because the mysql extension is not installed here
   (`src/mysql_utils.cpp` on main): it takes `password` or `passwd`,
   double-quoted values with `\\` and `\"`, reads `MYSQL_PWD` when the
@@ -1080,10 +1112,14 @@
   connection option "port"` for a slash, `could not translate host name
   "rit@127.0.0.1"` for an `@`, and `missing "=" after "words"` for an
   unquoted space in a keyword string. A password with a space, a quote,
-  and a backslash kept in a DuckDB secret raised none of these.
+  and a backslash kept in a DuckDB secret raised none of these. Four
+  malformed shapes come back as given, because no syntax marks the
+  password in them: a URI with no `@` (`postgresql://u:pw/host/db`), one
+  with no scheme (`u:pw@host/db`), a password as the first word of a
+  keyword string, and one inside a known setting's value (`user=u:pw`).
   Considered for that and left for a decision: masking a quoted piece of
   the message that occurs in the string but not in its masked form. It
-  would catch those four, and it can give away that a known word, a host
+  would catch the four complaints, and it can give away that a known word, a host
   name supplied by `PGHOST` say, is part of the password.
   Three costs of the rules. libpq's `passfile`, which is a path, is
   masked, as the rule Travis approved had it. A setting the list does
