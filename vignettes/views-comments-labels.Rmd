@@ -27,7 +27,8 @@ knitr::opts_knit$set(root.dir = vignette_temp_dir)
 library(ducklake)
 library(dplyr)
 
-attach_ducklake("views_lake", lake_path = vignette_temp_dir)
+lake_dir <- file.path(tempdir(), "views_lake")
+attach_ducklake("views_lake", lake_path = lake_dir)
 
 with_transaction(
   create_table(mtcars, "cars"),

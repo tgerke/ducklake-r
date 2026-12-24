@@ -54,9 +54,10 @@ We'll create a small lake and put a table through a few changes, recording
 authors and commit messages along the way.
 
 ```{r create-datalake}
+lake_dir <- file.path(tempdir(), "lake_viz_demo")
 attach_ducklake(
   ducklake_name = "lake_viz_demo",
-  lake_path = vignette_temp_dir,
+  lake_path = lake_dir,
   author = "Data Engineer"
 )
 

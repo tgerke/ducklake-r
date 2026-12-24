@@ -46,9 +46,10 @@ We'll start by creating a new DuckLake and loading the mtcars dataset. We'll the
 
 ```{r create-datalake}
 # Create or attach to a data lake
+lake_dir <- file.path(tempdir(), "time_travel_demo")
 attach_ducklake(
   ducklake_name = "time_travel_demo",
-  lake_path = vignette_temp_dir
+  lake_path = lake_dir
 )
 
 # Create initial table with the mtcars dataset
@@ -279,7 +280,7 @@ with, which is where its catalog file is looked for:
 detach_ducklake("time_travel_demo")
 attach_ducklake(
   "time_travel_demo",
-  lake_path = vignette_temp_dir,
+  lake_path = lake_dir,
   snapshot_version = 2
 )
 ```

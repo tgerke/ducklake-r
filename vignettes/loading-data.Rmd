@@ -27,7 +27,8 @@ knitr::opts_knit$set(root.dir = vignette_temp_dir)
 library(ducklake)
 library(dplyr)
 
-attach_ducklake("loading_lake", lake_path = vignette_temp_dir)
+lake_dir <- file.path(tempdir(), "loading_lake")
+attach_ducklake("loading_lake", lake_path = lake_dir)
 ```
 
 `create_table()` is the one entry point for data that is not in the lake
@@ -74,7 +75,7 @@ A file path goes straight to DuckDB's readers, so CSV, Parquet, and JSON
 files all load with the same call:
 
 ```{r csv}
-csv_path <- file.path(vignette_temp_dir, "sample_data.csv")
+csv_path <- file.path(tempdir(), "sample_data.csv")
 write.csv(head(iris, 20), csv_path, row.names = FALSE)
 
 with_transaction(
@@ -212,7 +213,7 @@ read-only and copy every schema and table across. The copy lands as a
 single snapshot.
 
 ```{r migrate_duckdb}
-legacy_db <- file.path(vignette_temp_dir, "legacy.duckdb")
+legacy_db <- file.path(tempdir(), "legacy.duckdb")
 legacy <- DBI::dbConnect(duckdb::duckdb(dbdir = legacy_db))
 DBI::dbWriteTable(
   legacy, "sites",

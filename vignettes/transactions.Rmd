@@ -28,7 +28,8 @@ library(ducklake)
 library(dplyr)
 
 # Setup for examples
-attach_ducklake("transactions_lake", lake_path = vignette_temp_dir)
+lake_dir <- file.path(tempdir(), "transactions_lake")
+attach_ducklake("transactions_lake", lake_path = lake_dir)
 ```
 
 ## Introduction
