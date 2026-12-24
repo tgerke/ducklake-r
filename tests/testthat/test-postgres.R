@@ -130,6 +130,28 @@ test_that("an attach that cannot create a lake leaves nothing on the server", {
   expect_gt(lake_tables(), 0)
 })
 
+test_that("a password in the connection string shows in neither a refusal nor the lake's information", {
+  catalog <- new_postgres_catalog()
+  on.exit(drop_postgres_catalog(catalog), add = TRUE)
+  given <- catalog$connection_string
+  # The pair as the workflow's string holds it. A string that leaves the
+  # password to a password file has none, and then nothing to mask.
+  pair <- regmatches(given, regexpr("password=[^ ]+", given))
+
+  # DuckLake quotes the whole string when it finds no lake to open
+  refusal <- expect_error(attach_postgres_lake(catalog, create = FALSE), "explicitly disabled")
+  attach_postgres_lake(catalog)
+  shown <- get_ducklake_info(catalog$name)$catalog
+
+  expect_equal(shown, mask_connection_string(given))
+  for (p in pair) {
+    expect_no_match(conditionMessage(refusal), p, fixed = TRUE)
+    # In no field of the condition, the backtrace included
+    expect_length(grepRaw(p, serialize(refusal, NULL), fixed = TRUE), 0)
+    expect_no_match(shown, p, fixed = TRUE)
+  }
+})
+
 # --- The creation snapshot ---
 
 test_that("attach_ducklake() labels snapshot 0 through a PostgreSQL catalog", {
