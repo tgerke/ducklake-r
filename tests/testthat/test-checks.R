@@ -353,11 +353,7 @@ test_that("run_checks on a pinned attach runs that snapshot's rules on its data"
   expect_equal(now$n_fail, 0)
 
   detach_ducklake(lake$ducklake_name)
-  suppressMessages(attach_ducklake(
-    lake$ducklake_name,
-    lake_path = lake$lake_path,
-    snapshot_version = pin
-  ))
+  suppressMessages(reattach_temp_ducklake(lake, snapshot_version = pin))
 
   then <- run_checks()
   expect_equal(then$check, c("amount_positive", "id_present"))

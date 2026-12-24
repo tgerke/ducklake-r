@@ -350,7 +350,8 @@ test_that("backup_ducklake copies every schema directory", {
   skip_if_not_installed("duckdb")
   skip_if_not_installed("fs")
 
-  lake <- create_temp_ducklake()
+  # On a server catalog backup_ducklake() warns that it copies no catalog
+  lake <- create_temp_ducklake(backend = "duckdb")
   on.exit(cleanup_temp_ducklake(lake), add = TRUE)
 
   create_table(mtcars, "cars_bk")

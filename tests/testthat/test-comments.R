@@ -416,11 +416,7 @@ test_that("get_table_comments follows a snapshot-pinned attach", {
   })
 
   detach_ducklake(lake$ducklake_name)
-  suppressMessages(attach_ducklake(
-    lake$ducklake_name,
-    lake_path = lake$lake_path,
-    snapshot_version = pin
-  ))
+  suppressMessages(reattach_temp_ducklake(lake, snapshot_version = pin))
 
   comments <- get_table_comments()
   expect_setequal(comments$table_name, "test_comment_pin")

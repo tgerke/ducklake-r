@@ -1,8 +1,11 @@
-# Tests the package on a lake whose catalog is a PostgreSQL database. The
-# tests in tests/testthat/test-postgres.R need a server and skip unless
-# DUCKLAKE_TEST_POSTGRES is set, which only this workflow does. It is a
-# workflow of its own so that a failure here is about PostgreSQL and leaves
-# the R-CMD-check matrix to report on everything else.
+# Tests the package on a lake whose catalog is a PostgreSQL database, in two
+# steps. The tests in tests/testthat/test-postgres.R need a server and skip
+# unless DUCKLAKE_TEST_POSTGRES is set, which this workflow and the coverage
+# workflow do. The second step runs every test file with
+# DUCKLAKE_TEST_BACKEND=postgres, which puts the lakes of the test helper
+# create_temp_ducklake() on the server as well. It is a workflow of its own
+# so that a failure here is about PostgreSQL and leaves the R-CMD-check
+# matrix to report on everything else.
 on:
   push:
     branches: [main, master]
@@ -77,10 +80,15 @@ jobs:
           print(DBI::dbGetQuery(con, "SELECT name, value FROM duckdb_settings() WHERE name = 'pg_enable_remote_pushdown'"))
           DBI::dbExecute(con, sprintf("ATTACH '%s dbname=postgres' AS server (TYPE postgres);", Sys.getenv("DUCKLAKE_TEST_POSTGRES")))
           print(DBI::dbGetQuery(con, "SELECT * FROM postgres_query('server', 'select version(), current_setting(''TimeZone'') as time_zone')"))
+          # The server stamps the snapshots, and time travel to a snapshot
+          # just committed fails for as long as its clock is ahead of this one
+          server <- DBI::dbGetQuery(con, "SELECT * FROM postgres_query('server', 'select extract(epoch from clock_timestamp())::float8 as epoch')")$epoch
+          cat(sprintf("server clock minus runner clock: %+.3f s\n", server - as.numeric(Sys.time())))
           DBI::dbDisconnect(con, shutdown = TRUE)
         shell: Rscript {0}
 
       - name: Run the PostgreSQL tests
+        id: catalog-tests
         run: |
           results <- as.data.frame(testthat::test_local(
             filter = "postgres",
@@ -95,6 +103,43 @@ jobs:
           if (nrow(results) == 0 || length(skipped) > 0) {
             stop(
               "PostgreSQL tests were skipped or did not run: ",
+              paste(skipped, collapse = "; ")
+            )
+          }
+        shell: Rscript {0}
+
+      - name: Run the whole suite with its helper lakes on PostgreSQL
+        # After a failure of the step above too, so that one run reports on
+        # both, but not when the setup before it failed
+        if: ${{ !cancelled() && steps.catalog-tests.outcome != 'skipped' }}
+        env:
+          DUCKLAKE_TEST_BACKEND: postgres
+        run: |
+          # If the helper stopped reading the variable, every test would
+          # still pass, on DuckDB files
+          pkgload::load_all(quiet = TRUE)
+          lake <- create_temp_ducklake()
+          backend <- get_ducklake_backend(lake$ducklake_name)
+          cleanup_temp_ducklake(lake)
+          if (!identical(backend, "postgres")) {
+            stop("The helper lakes are on a ", backend, " catalog, not on the server")
+          }
+
+          results <- as.data.frame(testthat::test_local(
+            reporter = "summary",
+            stop_on_failure = TRUE,
+            stop_on_warning = TRUE
+          ))
+          cat(sprintf(
+            "%d tests, %d expectations, %.0f s\n",
+            nrow(results), sum(results$nb), sum(results$real)
+          ))
+          # Nothing in the suite skips on this runner for a reason of its
+          # own, so a skip is a test that did not reach what it tests
+          skipped <- results$test[results$skipped]
+          if (nrow(results) == 0 || length(skipped) > 0) {
+            stop(
+              "Tests were skipped or did not run: ",
               paste(skipped, collapse = "; ")
             )
           }

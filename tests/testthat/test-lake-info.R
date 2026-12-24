@@ -2,7 +2,7 @@ test_that("get_ducklake_info() describes the attached lake", {
   skip_if_not_installed("duckdb")
   skip_if_not_installed("dplyr")
 
-  lake <- create_temp_ducklake()
+  lake <- create_temp_ducklake(backend = "duckdb")
   on.exit(cleanup_temp_ducklake(lake), add = TRUE)
   create_table(mtcars, "cars")
 
