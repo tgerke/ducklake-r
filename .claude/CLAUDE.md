@@ -918,6 +918,13 @@
   version as in the entry above. Other failed creating attaches were
   tried and leave nothing: an unknown option, `DUCKLAKE_VERSION '9.9'`,
   and a negative `DATA_INLINING_ROW_LIMIT`.
+- **`codecov/project` compares line counts across covr versions**
+  (2026-12-23). covr 4.1.0 reached CRAN on 2026-12-01 and counts 3,730
+  lines in this package where 3.6.5 counted 4,370, with no change to the
+  code. The first PR measured after such a release fails `codecov/project`
+  against a base measured before it (94.07% against 94.59% for
+  tgerke/ducklake-r#92, which touched no R code); the check is not
+  required, and main's next push run sets a comparable base.
 - **A password in a catalog connection string is masked in what the
   package shows** (2026-12-23; Travis approved the plan, with the error
   handling and the quoting fix in it; the rule for whole strings below
@@ -1153,13 +1160,6 @@
   and looks for the password in DuckLake's refusal of a missing lake and
   in `get_ducklake_info()`. It was written with no server at hand, so the
   workflow is the only place it has run.
-- **`codecov/project` compares line counts across covr versions**
-  (2026-12-23). covr 4.1.0 reached CRAN on 2026-12-01 and counts 3,730
-  lines in this package where 3.6.5 counted 4,370, with no change to the
-  code. The first PR measured after such a release fails `codecov/project`
-  against a base measured before it (94.07% against 94.59% for
-  tgerke/ducklake-r#92, which touched no R code); the check is not
-  required, and main's next push run sets a comparable base.
 - **PostgreSQL catalogs are tested in a workflow of their own**
   (2026-12-23). No test had attached a lake through PostgreSQL, and
   neither the October nor the December review ran one.
