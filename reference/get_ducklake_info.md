@@ -62,10 +62,10 @@ create_table(mtcars, "cars")
 get_ducklake_info()
 #>   ducklake_name backend
 #> 1     info_lake  duckdb
-#>                                                    catalog
-#> 1 /tmp/RtmplYYuK7/info_lake_1ae3109ad13/info_lake.ducklake
-#>                                data_path format_version extension_version
-#> 1 /tmp/RtmplYYuK7/info_lake_1ae3109ad13/            1.1        08089b16dc
+#>                                                     catalog
+#> 1 /tmp/Rtmpyt1mqH/info_lake_1a2d39f93dbe/info_lake.ducklake
+#>                                 data_path format_version extension_version
+#> 1 /tmp/Rtmpyt1mqH/info_lake_1a2d39f93dbe/            1.1        08089b16dc
 #>   encrypted current_snapshot
 #> 1     FALSE                1
 

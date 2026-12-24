@@ -51,7 +51,7 @@ get_ducklake_table("cars") |>
   select(mpg, cyl, hp, wt) |>
   head()
 #> # A query:  ?? x 4
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpDfu8jA/ducklake/ducklake2a2d18248815.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpZLFifj/ducklake/ducklake29a06554b93b.duckdb]
 #>     mpg   cyl    hp    wt
 #>   <dbl> <dbl> <dbl> <dbl>
 #> 1  21       6   110  2.62
@@ -104,7 +104,7 @@ get_ducklake_table("cars") |>
   select(mpg, cyl) |>
   head()
 #> # A query:  ?? x 2
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpDfu8jA/ducklake/ducklake2a2d18248815.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpZLFifj/ducklake/ducklake29a06554b93b.duckdb]
 #>     mpg   cyl
 #>   <dbl> <dbl>
 #> 1  21       6
@@ -153,7 +153,7 @@ get_ducklake_table("cars") |>
   select(mpg, cyl, efficiency) |>
   head()
 #> # A query:  ?? x 3
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpDfu8jA/ducklake/ducklake2a2d18248815.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpZLFifj/ducklake/ducklake29a06554b93b.duckdb]
 #>     mpg   cyl efficiency
 #>   <dbl> <dbl> <chr>     
 #> 1  21       6 medium    
@@ -209,9 +209,9 @@ get_ducklake_table("cars") |>
 # View all versioned changes
 list_table_snapshots("cars")
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-24 16:46:07              1
-#> 2           2 2026-12-24 16:46:07              1
-#> 3           3 2026-12-24 16:46:08              2
+#> 1           1 2026-12-24 18:41:33              1
+#> 2           2 2026-12-24 18:41:33              1
+#> 3           3 2026-12-24 18:41:34              2
 #>                                                                                                       changes
 #> 1                                                          tables_created, tables_inserted_into, main.cars, 1
 #> 2                                                             tables_inserted_into, tables_deleted_from, 1, 1
@@ -266,7 +266,7 @@ get_ducklake_table("cars") |>
   select(wt, weight_kg) |>
   head()
 #> # A query:  ?? x 2
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpDfu8jA/ducklake/ducklake2a2d18248815.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpZLFifj/ducklake/ducklake29a06554b93b.duckdb]
 #>      wt weight_kg
 #>   <dbl>     <dbl>
 #> 1  2.32     1052.
@@ -320,10 +320,10 @@ rollback_transaction()
 # View all versioned changes
 list_table_snapshots("cars")
 #>   snapshot_id       snapshot_time schema_version
-#> 1           1 2026-12-24 16:46:07              1
-#> 2           2 2026-12-24 16:46:07              1
-#> 3           3 2026-12-24 16:46:08              2
-#> 4           4 2026-12-24 16:46:08              3
+#> 1           1 2026-12-24 18:41:33              1
+#> 2           2 2026-12-24 18:41:33              1
+#> 3           3 2026-12-24 18:41:34              2
+#> 4           4 2026-12-24 18:41:34              3
 #>                                                                                                       changes
 #> 1                                                          tables_created, tables_inserted_into, main.cars, 1
 #> 2                                                             tables_inserted_into, tables_deleted_from, 1, 1
@@ -373,7 +373,7 @@ get_ducklake_table("cars") |>
   select(hp, cyl, hp_per_liter) |>
   head()
 #> # A query:  ?? x 3
-#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpDfu8jA/ducklake/ducklake2a2d18248815.duckdb]
+#> # Database: DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2//tmp/RtmpZLFifj/ducklake/ducklake29a06554b93b.duckdb]
 #>      hp   cyl hp_per_liter
 #>   <dbl> <dbl>        <dbl>
 #> 1   110     6         36.7
@@ -460,11 +460,11 @@ list_table_snapshots("cars") |>
   select(snapshot_id, snapshot_time, author, commit_message) |>
   tail(5)
 #>   snapshot_id       snapshot_time           author
-#> 2           2 2026-12-24 16:46:07        Data Team
-#> 3           3 2026-12-24 16:46:08        Data Team
-#> 4           4 2026-12-24 16:46:08        Data Team
-#> 5           5 2026-12-24 16:46:09 Performance Team
-#> 6           6 2026-12-24 16:46:09 Performance Team
+#> 2           2 2026-12-24 18:41:33        Data Team
+#> 3           3 2026-12-24 18:41:34        Data Team
+#> 4           4 2026-12-24 18:41:34        Data Team
+#> 5           5 2026-12-24 18:41:35 Performance Team
+#> 6           6 2026-12-24 18:41:35 Performance Team
 #>                                   commit_message
 #> 2 Apply the revised 4-cylinder efficiency factor
 #> 3       Add efficiency ratings and summary table

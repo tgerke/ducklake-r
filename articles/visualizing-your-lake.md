@@ -100,10 +100,10 @@ The audit trail so far:
 list_table_snapshots("fleet") |>
   select(snapshot_id, snapshot_time, author, commit_message)
 #>   snapshot_id       snapshot_time        author                  commit_message
-#> 1           1 2026-12-24 16:46:15 Data Engineer              Initial fleet load
-#> 2           2 2026-12-24 16:46:16 Fleet Manager              Add March arrivals
-#> 3           3 2026-12-24 16:46:16 Fleet Manager Record spring odometer readings
-#> 4           4 2026-12-24 16:46:16 Fleet Manager               Remove sold F-150
+#> 1           1 2026-12-24 18:41:43 Data Engineer              Initial fleet load
+#> 2           2 2026-12-24 18:41:43 Fleet Manager              Add March arrivals
+#> 3           3 2026-12-24 18:41:43 Fleet Manager Record spring odometer readings
+#> 4           4 2026-12-24 18:41:43 Fleet Manager               Remove sold F-150
 ```
 
 ## Plotting the Timeline
@@ -227,10 +227,10 @@ reports each table’s file count and size:
 
 get_table_info()
 #>   table_name schema_id table_id                           table_uuid file_count
-#> 1  telemetry         0        2 01a2a8f2-3df6-7c6a-b0b4-bee9c6873246          2
-#> 2      fleet         0        1 01a2a8f2-379d-7991-a34f-f393dc706796          1
+#> 1  telemetry         0        2 01a2a95b-f254-7cc3-81b4-05970928c326          2
+#> 2      fleet         0        1 01a2a95b-ea71-777e-9d58-b6e63aa5500f          1
 #>   file_size_bytes delete_file_count delete_file_size_bytes schema_name
-#> 1           65645                 0                      0        main
+#> 1           65638                 0                      0        main
 #> 2            1073                 1                   1130        main
 ```
 

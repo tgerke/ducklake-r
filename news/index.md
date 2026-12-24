@@ -76,6 +76,26 @@
   `duckdb_databases()`, so a DuckDB secret remains the way to keep a
   password out of a session.
 
+- A lake named with a reserved word, such as `primary` or `order`,
+  records commit metadata, takes options, and checkpoints. A lake with
+  such a name attaches as of this version, but four functions still
+  wrote the name unquoted, which DuckDB cannot parse.
+  [`commit_transaction()`](https://tgerke.github.io/ducklake-r/reference/commit_transaction.md)
+  warned and committed without the author, the commit message, and the
+  extra info, and so did
+  [`with_transaction()`](https://tgerke.github.io/ducklake-r/reference/with_transaction.md)
+  and
+  [`restore_table_version()`](https://tgerke.github.io/ducklake-r/reference/restore_table_version.md),
+  which commit through it.
+  [`set_ducklake_option()`](https://tgerke.github.io/ducklake-r/reference/set_ducklake_option.md)
+  at lake or schema scope,
+  [`set_inlining_row_limit()`](https://tgerke.github.io/ducklake-r/reference/set_inlining_row_limit.md)
+  for a schema or a table, and
+  [`checkpoint_ducklake()`](https://tgerke.github.io/ducklake-r/reference/checkpoint_ducklake.md)
+  stopped with a parser error. The name is now quoted in those
+  statements when it is a DuckDB keyword. DuckDB reads the quoted form
+  as the same name, and any other lake name is written as before.
+
 - [`attach_ducklake()`](https://tgerke.github.io/ducklake-r/reference/attach_ducklake.md)
   stops before the `ATTACH` when the catalog is a local DuckDB or SQLite
   file that does not exist and the call cannot create a lake: with
