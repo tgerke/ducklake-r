@@ -31,6 +31,11 @@ One test starts a second R process as a Quack server and attaches a lake
 through it. It is skipped on CRAN and on Windows, is gated on the extension
 like the rest, and runs in the GitHub Actions matrix on macOS and Linux.
 
+The tests in `test-postgres.R` attach a lake through a PostgreSQL catalog.
+They need a server, and skip unless the environment variable
+`DUCKLAKE_TEST_POSTGRES` names one. Only two GitHub Actions workflows set
+it, each with a PostgreSQL service container.
+
 ## Reverse dependencies
 
 ducklake has no reverse dependencies on CRAN.
